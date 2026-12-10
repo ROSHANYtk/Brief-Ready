@@ -5,6 +5,7 @@ import { analyzeClientBrief } from "@/lib/server-fns";
 import { saveBrief } from "@/lib/briefStore";
 import { SAMPLE_BRIEFS } from "@/lib/samples";
 import ProjectTypePicker from "@/components/ProjectTypePicker";
+import SpecularButton from "@/components/ui/SpecularButton";
 import { isRetryableAIMessage } from "@/lib/aiErrors";
 
 const STAGES = ["Reading the message", "Extracting requirements", "Verifying every quote", "Scoring the risk"];
@@ -89,7 +90,7 @@ export default function IntakeForm() {
   }
 
   return (
-    <section id="intake" className="mx-auto max-w-6xl scroll-mt-20 px-5 pt-20 pb-24 sm:pt-24">
+    <section id="intake-form" className="mx-auto max-w-6xl scroll-mt-20 px-5 pt-20 pb-24 sm:pt-24">
       <div className="grid gap-4 lg:grid-cols-[1.45fr_0.75fr]">
         <form
           onSubmit={onSubmit}
@@ -169,12 +170,20 @@ export default function IntakeForm() {
                 </p>
               )}
             </div>
-            <button
+            <SpecularButton
               type="submit"
               disabled={loading}
-              className="group relative inline-flex items-center justify-center gap-2.5 overflow-hidden rounded-full bg-primary px-6 py-3 font-heading text-[14.5px] font-semibold text-primary-foreground transition-all duration-200 hover:shadow-[0_0_45px_-8px_hsl(var(--primary))] active:scale-[0.985] disabled:cursor-wait disabled:opacity-90"
+              size="lg"
+              radius={24}
+              tint="#ff6b35"
+              tintOpacity={0.08}
+              textColor="#ffffff"
+              lineColor="#ff9166"
+              baseColor="#d94d1a"
+              intensity={1.2}
+              idleIntensity={0.4}
+              className="font-heading text-[14.5px] font-semibold"
             >
-              <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -184,10 +193,10 @@ export default function IntakeForm() {
                 <>
                   <Sparkles className="h-4 w-4" />
                   Verify this brief
-                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4" />
                 </>
               )}
-            </button>
+            </SpecularButton>
           </div>
         </form>
 

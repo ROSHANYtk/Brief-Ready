@@ -1,0 +1,15 @@
+# BriefReady — robots.txt
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_authed/
+Disallow: /login
+Disallow: /register
+Disallow: /reset-password
+Disallow: /mfa
+
+# Sitemap
+Sitemap: https://briefready.com/sitemap.xml
+
+# Crawl rate — be nice to our servers
+Crawl-delay: 1

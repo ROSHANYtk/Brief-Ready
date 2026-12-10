@@ -1,0 +1,91 @@
+.slide-commit {
+  position: relative;
+  width: 100%;
+}
+
+.slide-commit.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.slide-commit-track {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.slide-commit-track:active {
+  cursor: grabbing;
+}
+
+.slide-commit.done .slide-commit-track {
+  background: rgba(255, 107, 53, 0.1);
+  border-color: rgba(255, 107, 53, 0.4);
+  cursor: default;
+}
+
+.slide-commit-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+  padding: 0 1rem;
+  text-align: center;
+}
+
+.slide-commit-done-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ff6b35;
+  pointer-events: none;
+}
+
+.slide-commit-check-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.slide-commit-handle {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 44px;
+  height: 44px;
+  background: white;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.1);
+  cursor: grab;
+  touch-action: none;
+}
+
+.slide-commit-handle:active {
+  cursor: grabbing;
+}
+
+.slide-commit-arrow {
+  width: 18px;
+  height: 18px;
+  color: #374151;
+}

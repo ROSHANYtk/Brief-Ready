@@ -1,0 +1,129 @@
+.not-found-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(255, 107, 53, 0.1) 0%, transparent 60%), #0a0a0c;
+  padding: 2rem;
+}
+
+.not-found-content {
+  max-width: 600px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2rem;
+}
+
+/* Animated 4-block logo */
+.animated-logo {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 8px;
+  animation: logo-rotate 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes logo-rotate {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(90deg) scale(1.1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1);
+  }
+  75% {
+    transform: rotate(270deg) scale(1.1);
+  }
+}
+
+.logo-block {
+  border-radius: 8px;
+  animation: block-pulse 2s ease-in-out infinite;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.block-tl {
+  background: #525252;
+  animation-delay: 0s;
+}
+
+.block-tr {
+  background: #ffffff;
+  animation-delay: 0.5s;
+}
+
+.block-bl {
+  background: #ffffff;
+  animation-delay: 1s;
+}
+
+.block-br {
+  background: #ff6b35;
+  animation-delay: 1.5s;
+  box-shadow: 0 4px 30px rgba(255, 107, 53, 0.5);
+}
+
+@keyframes block-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+}
+
+.not-found-title {
+  font-family: 'Pricedown', Impact, sans-serif;
+  font-size: clamp(80px, 15vw, 160px);
+  font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(135deg, #f5f5dc 0%, #ffd6b3 50%, #ff6b35 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin: 0;
+  animation: title-glow 3s ease-in-out infinite;
+}
+
+@keyframes title-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 20px rgba(255, 107, 53, 0.3));
+  }
+  50% {
+    filter: drop-shadow(0 0 40px rgba(255, 107, 53, 0.6));
+  }
+}
+
+.not-found-message {
+  font-size: 18px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.7);
+  max-width: 400px;
+  margin: 0;
+}
+
+.not-found-actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-logo,
+  .logo-block,
+  .not-found-title {
+    animation: none;
+  }
+}

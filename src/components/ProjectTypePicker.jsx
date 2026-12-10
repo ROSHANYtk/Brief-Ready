@@ -15,9 +15,10 @@ export default function ProjectTypePicker({ value, onChange }) {
             className={cn(
               "rounded-full border px-3.5 py-2 text-[12.5px] font-medium transition-all duration-200",
               active
-                ? "border-primary/60 bg-primary/15 text-primary shadow-[0_0_24px_-8px_hsl(var(--primary)/0.8)]"
+                ? "border-current/60 bg-current/15 shadow-[0_0_24px_-8px_currentColor]"
                 : "border-white/10 bg-white/[0.02] text-muted-foreground hover:border-white/25 hover:text-foreground",
             )}
+            style={active ? { color: type.accentColor } : undefined}
           >
             {type.label}
           </button>

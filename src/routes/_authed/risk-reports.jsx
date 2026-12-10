@@ -59,7 +59,7 @@ function RiskReportsPage() {
             Analyze a client message first. Every brief contributes its score and warning signs to this report.
           </p>
           <Link
-            to="/analyze"
+            to="/"
             className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2.5 text-[12.5px] transition-colors hover:border-primary/40 hover:text-primary"
           >
             Analyze a client message
@@ -83,8 +83,8 @@ function RiskReportsPage() {
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/25">{ranked.length} briefs</p>
             </div>
             <div className="mt-3 space-y-2">
-              {ranked.map((brief) => (
-                <BriefRow key={brief.id} brief={brief} />
+              {ranked.map((brief, index) => (
+                <BriefRow key={brief.id} brief={brief} index={index} />
               ))}
             </div>
           </div>

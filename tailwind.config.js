@@ -46,6 +46,10 @@ export default {
   			success: 'hsl(var(--success))',
   			warn: 'hsl(var(--warn))',
   			danger: 'hsl(var(--danger))',
+  			'accent-website': 'hsl(var(--accent-website))',
+  			'accent-webapp': 'hsl(var(--accent-webapp))',
+  			'accent-mobile': 'hsl(var(--accent-mobile))',
+  			'accent-desktop': 'hsl(var(--accent-desktop))',
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
@@ -71,7 +75,8 @@ export default {
   			heading: ['var(--font-heading)'],
   			body: ['var(--font-body)'],
   			display: ['var(--font-display)'],
-  			mono: ['var(--font-mono)']
+  			mono: ['var(--font-mono)'],
+  			pricedown: ['Pricedown', 'Impact', 'sans-serif']
   		},
   		keyframes: {
   			'accordion-down': {

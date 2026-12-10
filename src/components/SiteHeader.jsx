@@ -1,14 +1,19 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
-import { isAdmin } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/", label: "Dashboard" },
+  { to: "/dashboard", label: "Dashboard" },
   { to: "/questions", label: "Questions" },
   { to: "/guide", label: "Guide" },
 ];
-const ADMIN_NAV = { to: "/admin", label: "Admin" };
+
+function initials(user) {
+  const source = String(user?.full_name || user?.email || "").trim();
+  if (!source) return "·";
+  return source.split(/\s+/).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
+}
 
 // ── 4-block logo ──────────────────────────────────────────────────────────────
 // At rest: 4 squares sit in a 2×2 grid with a 3px gap.
@@ -36,16 +41,29 @@ function BlockLogo() {
 // A diagonal stripe of orange-to-white colour sweeps across the text on a loop.
 function BriefReadyWordmark() {
   return (
-    <span className="wordmark-gradient font-heading text-[17px] font-semibold tracking-tight">
-      BriefReady
+    <span className="wordmark-gradient font-pricedown text-[18px] font-black tracking-tight">
+      Brief Ready
     </span>
   );
 }
 
 export default function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { user } = useAuth();
-  const items = isAdmin(user) ? [...NAV, ADMIN_NAV] : NAV;
+  const { user, logout } = useAuth();
+
+  const handleAnalyzeBrief = (e) => {
+    e.preventDefault();
+    // If on homepage, scroll to IntakeForm
+    if (pathname === "/") {
+      const intakeForm = document.querySelector("#intake-form");
+      if (intakeForm) {
+        intakeForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    } else {
+      // If on other page, navigate to home and scroll after navigation
+      window.location.href = "/#intake-form";
+    }
+  };
 
   return (
     <>
@@ -95,7 +113,7 @@ export default function SiteHeader() {
           </Link>
 
           <nav className="order-3 flex w-full min-w-0 items-center gap-0.5 overflow-x-auto sm:order-none sm:w-auto">
-            {items.map((item) => {
+            {NAV.map((item) => {
               const active = pathname === item.to;
               return (
                 <Link
@@ -115,15 +133,30 @@ export default function SiteHeader() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Link
-              to="/analyze"
-              className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:px-4 sm:py-2 sm:text-[13px]"
+            <button
+              type="button"
+              onClick={handleAnalyzeBrief}
+              className="group hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-[13px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:inline-flex"
             >
               Analyze a brief
               <span className="text-[11px] text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary">
                 →
               </span>
-            </Link>
+            </button>
+
+            {user && (
+              <button
+                type="button"
+                onClick={() => logout()}
+                title={`Signed in as ${user.email || user.full_name || "you"} · sign out`}
+                className="group flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] p-1 pr-2.5 transition-colors hover:border-white/25"
+              >
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-white/[0.08] font-heading text-[10px] font-semibold text-foreground/80">
+                  {initials(user)}
+                </span>
+                <LogOut className="h-3 w-3 text-muted-foreground transition-colors group-hover:text-foreground" />
+              </button>
+            )}
           </div>
 
         </div>

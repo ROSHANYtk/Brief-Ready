@@ -14,22 +14,25 @@ export default function DashboardStats({ stats }) {
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Briefs" value={stats.total} hint="In this workspace" />
+        <StatTile label="Briefs" value={stats.total} hint="In this workspace" index={0} />
         <StatTile
           label="Avg risk"
           value={stats.total ? stats.avg : "—"}
           hint={stats.total ? "Out of 100" : "No briefs yet"}
           color={stats.total ? avgColor : undefined}
+          index={1}
         />
         <StatTile
           label="Open questions"
           value={stats.questions}
           hint="Unasked across all briefs"
+          index={2}
         />
         <StatTile
           label="Missing details"
           value={stats.missing}
           hint={`${stats.confirmed} confirmed`}
+          index={3}
         />
       </div>
 
