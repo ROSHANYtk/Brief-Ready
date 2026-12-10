@@ -1,0 +1,28 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Rebuild the 41 empty shadcn/ui components and the 2 hooks as standard 'new-york' style JS/JSX ports (Radix UI + cva + tailwind-merge + cn from @/lib/utils), matching the style of the 12 intact ui files in the same folder. Depends on FEAT-001 (the @/ alias and dev server).",
+  "status": "pending",
+  "steps": [
+    "Rebuild the actively-imported ones first and verify /login renders: button.jsx, input.jsx, label.jsx, input-otp.jsx (InputOTP/InputOTPGroup/InputOTPSlot/InputOTPSeparator around the input-otp package), popover.jsx is intact — only the EMPTY ones: button, input, label, input-otp, dialog (command.jsx depends on it — check its import: it uses ui/dialog), use-toast.jsx (toaster.jsx imports ui/toast + use-toast; toast.jsx is intact), and sonner.jsx.",
+    "Rebuild the remaining standard kit files as shadcn JS ports with the same class vocabulary as the intact siblings (border-border, bg-background, hsl(var(--...)) tokens, font-medium, focus-visible ring): accordion, alert, alert-dialog, aspect-ratio, avatar, badge, breadcrumb, calendar (react-day-picker v8), carousel (embla), chart (recharts wrapper), checkbox, collapsible, context-menu, drawer (vaul), form (react-hook-form + label), hover-card, menubar, navigation-menu, pagination, progress, radio-group, resizable (react-resizable-panels), scroll-area, select, separator, sheet, sidebar (uses use-mobile hook; the large one — port the full shadcn sidebar with its SidebarProvider/trigger/Inset etc. and ui/skeleton, ui/tooltip, ui/button, ui/input, ui/separator deps), skeleton, slider, table, textarea, toggle-group already intact — only toggle-group is intact; toggle is intact too — rebuild whatever is empty, listed in empty-files.txt.",
+    "Rebuild the image trio: image.jsx (aspect-ratio based), image-helpers.js + responsive-image.jsx modeled on the intact ui/use-responsive-image.jsx (which imports { useSize } from '../../hooks/use-size' and requests a resized Base44 transform URL once measured).",
+    "Rebuild src/hooks/use-size.jsx: export function useSize(ref) returning {width, height} via ResizeObserver with pre-paint measurement (use-responsive-image.jsx's comment requires it).",
+    "Rebuild src/hooks/use-mobile.jsx: export useIsSidebarCollapsed-free standard: useIsMobile() via matchMedia('(max-width: 768px)') boolean state.",
+    "Do NOT touch the intact ui files (card, command, dropdown-menu, popover, switch, tabs, toast, toaster, toggle, toggle-group, tooltip, use-responsive-image) except zero-byte ones — none of the intact ones are empty.",
+    "Commit: 'reconstruct shadcn ui kit and hooks (41 components, 2 hooks)'."
+  ],
+  "acceptance_criteria": [
+    "No 0-byte file remains under src/components/ui or src/hooks",
+    "npm run dev boots and /login renders the email/password inputs and the Google button (no missing-module overlay)",
+    "npm run lint passes",
+    "The auth pages' console shows no import-resolution errors"
+  ],
+  "verification": [
+    "npm run dev (free port), curl /login and grep the HTML for 'login-email' and 'Continue with Google'",
+    "Run: Get-ChildItem src/components/ui,src/hooks -Recurse -File | Where-Object Length -eq 0 (expect empty result)",
+    "npm run lint"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

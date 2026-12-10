@@ -1,0 +1,41 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Foundation: alias config, lib renames, Base44 server/auth boilerplate, root document, and the five auth routes plus MCP consent route. After this FEAT the dev server boots and every auth route renders; _authed pages redirect to /login when signed out.",
+  "status": "pending",
+  "steps": [
+    "Write jsconfig.json: { compilerOptions: { baseUrl: \".\", paths: { \"@/*\": [\"./src/*\"] } } } (it is 0 bytes — not in empty-files.txt but broken).",
+    "git mv src/lib/risks.js src/lib/risk.js and git mv src/lib/questionsLibrary.js src/lib/questionLibrary.js (7 and 1 surviving importers already use @/lib/risk and @/lib/questionLibrary).",
+    "Write src/server.js: import { startInstance } from \"./start\"; export default { fetch: (request, env, ctx) => startInstance.fetch(request, env, ctx) } — first check node_modules/@tanstack/react-start's createStart return shape (look at dist for the instance's fetch/handler API) and match it; keep it minimal, Base44-managed style.",
+    "Write src/lib/error-capture.server.js (Base44-managed, version-marker comment 'Base44 managed file: error-capture v1'): exports recordFunctionError(error, serverFnMeta), recordRequestError(request, error), recordErrorResponse(request, result). Each POSTs a small JSON payload (message, stack, url, status, timestamp) to the platform app-logs endpoint under /api/app-logs/<appId>/ via the request's Base44-Api-Url header when present, wrapped in try/catch that swallows everything — they must never change a response. Read the appId/headers from the incoming request the same way createClientFromRequest does (Base44-App-Id).",
+    "Write src/lib/auth-middleware.js: authMiddleware = createMiddleware({type:\"function\"}).server(...) adding a lazy context.getBase44() built with createClientFromRequest(request) (create once, memoize per request); base44RequestMiddleware = same for request middleware so server routes also get context.getBase44(); requireUser = function middleware that awaits context.getBase44().auth.me() and throws a 401 Response when there is no user, else sets context.user; requireUserRoute = the request-middleware variant for src/routes/api/* that answers anonymous callers with 401 and sets context.user. IMPORTANT: never forward/log other incoming headers.",
+    "Write src/lib/app-params.js: export getAppParams() returning { appId, token, functionsVersion, appBaseUrl } read from import.meta.env (VITE_BASE44_APP_ID, VITE_BASE44_APP_BASE_URL, VITE_BASE44_BACKEND_URL, VITE_BASE44_FUNCTIONS_VERSION) with '' defaults, and token from the SDK's getAccessToken({ saveToStorage:false, removeFromUrl:false }). Must work with everything unset (SSR).",
+    "Write src/lib/AuthContext.jsx: export authQuery (queryKey ['auth','me'], queryFn: if !base44.auth.hasToken() return {user:null}; try base44.auth.me() → {user, error:null}; catch map 403/not-registered to {user:null, error:{type:'user_not_registered', message}}); export AuthProvider using useQueryClient() (the router's SSR-query integration supplies the provider) + useQuery(authQuery); export useAuth(): { user, isAuthenticated, isLoadingAuth, authError, refresh () → queryClient.invalidateQueries, logout () → base44.auth.logout() (full redirect), navigateToLogin () → window.location.assign('/login?returnTo='+encodeURIComponent(current path)) }. AuthGate.jsx's requireSignedIn consumes authQuery via ensureQueryData and reads {user, error} — match exactly.",
+    "Write src/lib/authReturnTo.js: export safeReturnTo(allowedOrigin) — reads ?returnTo= then platform ?from_url=, accepts only same-origin absolute URLs starting with '/', decodes, defaults '/', returns string; export returnToSearch(returnTo) → returnTo && returnTo !== '/' ? { returnTo } : {}.",
+    "Write src/lib/authMfaFlow.js: thin client over the platform auth API using the same helpers as intact src/lib/authMfa.js (fetch /api/apps/<appId>/auth/...). Exports: signInWithProvider(provider, returnTo, {manage} = {}) — same logic as authMfa.js's loginWithSocial (checks /api/apps/public/login-info/by-id/<appId> for mfa_policy; manage adds manage flag to the /auth/mfa redirect); loadSignInOptions() — GET that login-info endpoint, returns {name, auth_config} (used by useAppInfo); finishSignIn(accessToken, returnTo) — base44.auth.setToken(accessToken) then window.location.href = returnTo; mfaSession(challenge) → object with sendSignInCode(), verify(code, method, remember), setupAuthenticator(), sendPhoneCode(fullPhone), confirmAuthenticator(code), confirmPhone(code), status(), sendProofCode(), removeMethod(method, value, code), forgetDevices(code, method) calling /api/apps/<appId>/auth/mfa/* endpoints with the challenge's mfa_session_token / mfa_management_token as Bearer; resumeMfa() — reads ?mfa_code/&oauth_start params, exchanges the code (POST mfa/resume or equivalent) returning {access_token} or a challenge or null; signInToManageMfa(email, password) — POST login with manage flag returning a challenge. Endpoints other than mfa/handoff are BEST-INFERENCE: keep them in one clearly-marked ENDPOINTS object at the top so they are fixable in one place, and record this in findings.",
+    "Write src/lib/roles.js: export isAdmin(user) — user?.role === 'admin' || user?._app_role === 'admin' || user?.is_admin === true; export requireAdmin — a beforeLoad({context, location}) that does const {user} = await context.queryClient.ensureQueryData(authQuery); if (!isAdmin(user)) throw redirect({to:'/dashboard'}). authQuery import comes from @/lib/AuthContext.",
+    "Rewrite src/routes/__root.jsx per AGENTS.md: createRootRoute with head() (title 'BriefReady', description, Google-font links for Inter Tight + JetBrains Mono, charset/viewport), component rendering <html><head><HeadContent/></head><body data-react-root><AuthProvider><Outlet/><Toaster from sonner (theme dark, position bottom-right)/></AuthProvider><Base44Scripts/>(from 'base44:document')<Scripts/></body></html> — Base44Scripts must sit immediately before Scripts inside body. Note AuthProvider needs the QueryClientProvider — verify setupRouterSsrQueryIntegration in src/router.jsx provides it (its comment says it does); if not, wrap in QueryClientProvider using Route.useRouteContext().queryClient.",
+    "Rewrite src/routes/login.jsx (currently a 'Hello' stub) exactly like register.jsx: createFileRoute('/login')({ ssr:false, head:{title 'Sign in'}, component: LoginPage }) importing @/components/auth/LoginPage.",
+    "Rewrite src/routes/mfa.jsx: same shape, component MfaPage.",
+    "git mv src/routes/forget-password.jsx src/routes/forgot-password.jsx and write it: component ForgotPasswordPage, ssr:false, head 'Reset password' (LoginPage links to /forgot-password; routeTree regenerates on next dev run).",
+    "Create src/routes/oauth/consent.jsx: createFileRoute('/oauth/consent')({ ssr:false, head, component: ConsentPage }) — ConsentPage from @/components/auth/ConsentPage (surviving) per AGENTS.md MCP-consent section.",
+    "Commit: 'reconstruct foundation: server, auth libs, root document, auth routes'."
+  ],
+  "acceptance_criteria": [
+    "npm run dev (on a free port) starts with no 'Expected default export of src/server.js to define a fetch() function' error and no module-resolution errors",
+    "GET /login, /register, /forgot-password, /reset-password, /mfa, /oauth/consent each return 200 with HTML (not 500)",
+    "GET / returns a redirect to /login (auth gate, signed out) rather than a 500",
+    "GET /dashboard, /clients, /admin, /templates redirect to /login (gate) rather than 500",
+    "npm run lint passes with no new errors",
+    "git status shows only intended changes: the 10 foundation files + 2 lib renames + 1 route rename + 1 new route"
+  ],
+  "verification": [
+    "Stop any process on :5173, run `npm run dev -- --port 5174` in background, wait for the ready line",
+    "curl -s -o /dev/null -w '%{http_code}' http://localhost:5174/login (expect 200); repeat for /register, /forgot-password, /reset-password, /mfa, /oauth/consent",
+    "curl -s -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost:5174/ (expect 3xx to /login)",
+    "curl -s -o /dev/null -w '%{http_code}' http://localhost:5174/dashboard (expect 3xx, not 500)",
+    "npm run lint"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

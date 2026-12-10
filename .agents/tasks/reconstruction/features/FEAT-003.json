@@ -1,0 +1,41 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Rebuild the 16 empty app components (shell, dashboard, guide, hero, questions, reports, settings, clients, templates, workspace) and the real /templates page (renaming the corrupted templatex.jsx). Depends on FEAT-001 (libs) and FEAT-002 (kit). After this FEAT every route renders and the app is fully reconstructed.",
+  "status": "pending",
+  "steps": [
+    "Write src/components/shell/AppShell.jsx (default export): props {eyebrow, title, description, actions, children}. Renders AuroraBackground (from @/components/glass/AuroraBackground, fixed), a sticky glass-nav top bar with the BriefReady logo mark + nav (Dashboard, Questions, Guide always; Admin for admins via useAuth+isAdmin — mirror SiteHeader.jsx's NAV/ADMIN_NAV), a header block with eyebrow (mono uppercase, primary), h1 title (font-heading), description, actions slot on the right, then <main class=\"mx-auto max-w-6xl px-5 py-8\">{children}</main>. Copy the visual vocabulary (glass, border-white/10, mono uppercase tracking) from SiteHeader.jsx and the _authed pages.",
+    "Write src/components/dashboard/StatTile.jsx: {label, value, hint, color} — glass card, value big font-heading (colored via inline style when color), label mono uppercase, hint muted.",
+    "Write src/components/dashboard/DashboardStats.jsx: {stats} — grid of StatTiles (Briefs=stats.total, Avg risk=stats.avg with riskTone color, In review=stats.counts.review, Open questions=stats.questions) plus a slim levels row (low/moderate/high/critical bars) and confirmed/missing counts; data shape from summarize() in lib/briefInsights.js.",
+    "Write src/components/guide/GuideSteps.jsx (no props): numbered 01-03 steps (Paste the ask → Verify every quote → Approve and send the questions), glass card, matching GuideScoring.jsx's section styling.",
+    "Write src/components/hero/tileScene.js: export function createTileScene(canvas) using three (import * as THREE from 'three'): a dark grid of small rounded tiles (instanced planes) rising slowly with orange (0xff780a) accents and a soft point light; respect prefers-reduced-motion (static single frame); handle resize; return { dispose } that cancels the RAF loop and disposes renderer/geometries. Keep it performant and dependency-light.",
+    "Write src/components/hero/RisingTileHero.jsx (default export): imports ./rising-tile.css and createTileScene; renders <section class=\"rising-tile\"><canvas ref class=\"gl\"/><div class=\"hero\"><div class=\"hero-top\"><div class=\"hero-block\">eyebrow 'BriefReady', tagline 'vague briefs, verified scope', status line ('on' class, dot + 'scope, verified'),</div><dl class=\"specs\">3 spec blocks (Verified quotes/100%, Rules-based risk/0 black boxes, Editable brief/one click)</dl></div><div class=\"hero-bottom\"><h1 class=\"hero-title\"><span>Vague briefs,</span><span>verified scope.</span></h1><a class=\"cta\" href=\"#intake\">Verify a brief</a></div></div></section>; mounts the scene in useEffect on the canvas.",
+    "Write src/components/questions/QuestionCard.jsx: {item} ({category, text, why}) — glass card, text as body, why muted below, copy button (clipboard + sonner toast).",
+    "Write src/components/reports/RiskOverview.jsx: {stats} — headline panel: big avg score (riskTone colored, font-heading), total briefs, open questions, missing vs confirmed counts, top-3 warning signs inline.",
+    "Write src/components/reports/WarningSigns.jsx: {signs} — list of {label, count, points} rows with count bars (max-normalized), ordered as given (summarize() already sorts).",
+    "Write src/components/settings/AccentPicker.jsx: {value, onChange} — swatch row over ACCENTS from lib/prefs.js, active ring; calls applyAccent is NOT its job (settings page does it) — just onChange.",
+    "Write src/components/settings/ExportFormatPicker.jsx: {value, onChange} — radio-card list over EXPORT_FORMATS (id, label, hint).",
+    "Write src/components/clients/ClientEditor.jsx: {initial, onSave, onCancel} — glass form: name, company, email, preferred_contact (select over CONTACT_METHODS), preferences textarea; submit → onSave({...initial, ...fields}); key'd by clients.jsx with initial=emptyClient() or an existing row.",
+    "Write src/components/templates/TemplateEditor.jsx: {initial, onSave, onCancel} — name input, ProjectTypePicker for project_type, note textarea, prompts editable list (reuse the EditableList pattern from workspace/EditableList.jsx or inline add/remove inputs); Save → onSave(payload).",
+    "Write src/components/workspace/BriefSection.jsx: default export {title, children} — glass rounded-2xl p-4 with mono uppercase title row.",
+    "Write src/components/workspace/StatusPill.jsx: {status} — pill with per-status classes matching guide STATUSES tones (confirmed: success, unclear: warn, missing: danger) and the BRIEF_STATUS border/bg/text pattern from lib/briefInsights.js.",
+    "Write src/components/workspace/FindingsView.jsx: {brief, updateBrief, briefId} — layout: summary glass card (brief.summary + count line), grid: left column RequirementCard list (requirement, selected, onSelect, onUpdate patches that requirement inside updateBrief({requirements})), right column RiskRadar (computeRisk(brief.client_message, brief.requirements)) and a 'Generate scope brief' button (disabled while busy, calls generateProjectBrief({data:{message: brief.client_message, projectType: brief.project_type, requirements: mapped minimal fields}}) from @/lib/server-fns, then updateBrief({brief, deliverables, questions, status:'review'})); below both, EvidenceMessage with the message + requirements + selectedId. All props/shape cross-read from the intact briefs.$briefId.jsx provider and RequirementCard/EvidenceMessage.",
+    "git mv src/routes/_authed/templatex.jsx src/routes/_authed/templates.jsx, then write the real page (evidence: admin.jsx + guide.jsx link to /templates; lib/templates.js and TemplateCard exist): createFileRoute('/_authed/templates')({ beforeLoad: requireAdmin, head (title 'Client templates — BriefReady'), component }): loads listTemplates(), editing state, TemplateEditor above the grid of TemplateCard (onEdit, onDelete → removeTemplate), 'New template' button → setEditing(emptyTemplate()), AppShell(eyebrow 'People', title 'Client templates', description 'Reusable intake structures per project type…', actions New template). Model the whole page on clients.jsx.",
+    "Sweep: confirm no 0-byte files remain anywhere under src (Get-ChildItem src -Recurse -File | Where-Object Length -eq 0).",
+    "Commit: 'reconstruct app components and /templates page'."
+  ],
+  "acceptance_criteria": [
+    "GET / (signed out) redirects to /login; after the gate every _authed route renders: /dashboard, /guide, /questions, /admin, /clients, /risk-reports, /settings, /templates, /briefs/<id> (404/empty brief renders its empty state, not a crash)",
+    "No 0-byte files remain under src/",
+    "npm run lint passes",
+    "git diff --stat eb9491e lists exactly: the 67 files from empty-files.txt + jsconfig.json + renames (risks→risk, questionsLibrary→questionLibrary, forget-password→forgot-password, templatex→templates) + new src/routes/oauth/consent.jsx — nothing else"
+  ],
+  "verification": [
+    "npm run dev on a free port; curl every public route (200) and every _authed route (3xx to /login, never 500)",
+    "Get-ChildItem src -Recurse -File | Where-Object Length -eq 0 → empty",
+    "npm run lint",
+    "git status --short and git diff --stat eb9491e reviewed against empty-files.txt"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

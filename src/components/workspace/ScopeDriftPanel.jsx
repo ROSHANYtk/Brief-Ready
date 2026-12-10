@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { GitCompare, PlusCircle, MinusCircle, RefreshCw } from "lucide-react";
+import { detectScopeDrift } from "@/lib/dsa/scopeDrift";
+
+export default function ScopeDriftPanel({ baselineRequirements = [] }) {
+  const [followUp, setFollowUp] = useState("");
+  const [report, setReport] = useState(null);
+
+  function runComparison() {
+    const trimmed = followUp.trim();
+    if (trimmed.length < 12) return;
+    setReport(detectScopeDrift(baselineRequirements, trimmed));
+  }
+
+  return (
+    <section className="glass-soft mt-6 rounded-3xl p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <GitCompare className="h-3.5 w-3.5 text-primary" />
+          <h2 className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-muted-foreground">
+            Scope drift detection
+          </h2>
+        </div>
+        <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/30">
+          Deterministic · 0 AI calls
+        </span>
+      </div>
+
+      <p className="mt-1.5 text-[12px] text-muted-foreground">
+        Paste a follow-up client message to compare against the {baselineRequirements.length} baseline requirements.
+      </p>
+
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <textarea
+          value={followUp}
+          onChange={(e) => setFollowUp(e.target.value)}
+          rows={2}
+          placeholder="Actually we also need SSO login, and the budget is now $12k instead of $18k. Launch moved to 5 weeks."
+          className="min-w-0 flex-1 resize-y rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-foreground/90 placeholder:text-white/25 focus:border-primary/50 focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={runComparison}
+          disabled={followUp.trim().length < 12}
+          className="shrink-0 self-start rounded-full border border-primary/40 bg-primary/15 px-4 py-2 text-[12px] font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
+        >
+          Detect scope drift
+        </button>
+      </div>
+
+      {report && (
+        <div className="mt-4 space-y-3 border-t border-white/[0.06] pt-4">
+          <div className="flex flex-wrap gap-3 font-mono text-[10.5px] uppercase tracking-[0.12em]">
+            <span className="text-success">+{report.summary.addedCount} Added</span>
+            <span className="text-warn">~{report.summary.modifiedCount} Modified</span>
+            <span className="text-danger">-{report.summary.removedCount} Removed</span>
+            <span className="text-white/40">{report.summary.unchangedCount} Unchanged</span>
+          </div>
+
+          {report.modified.length > 0 && (
+            <div className="space-y-2">
+              {report.modified.map((item, idx) => (
+                <div key={idx} className="rounded-xl border border-warn/25 bg-warn/[0.05] p-3 text-[12px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-warn">
+                      <RefreshCw className="h-3 w-3" /> Modified ({Math.round(item.similarity * 100)}% match)
+                    </span>
+                    <span className="font-mono text-[9.5px] text-white/40">
+                      Changed: {item.changedFields.join(", ")}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-lg bg-black/25 p-2">
+                      <p className="font-mono text-[9px] uppercase text-white/35">Original</p>
+                      <p className="mt-0.5 font-medium text-foreground/80">{item.before.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{item.before.detail}</p>
+                    </div>
+                    <div className="rounded-lg bg-black/25 p-2">
+                      <p className="font-mono text-[9px] uppercase text-primary">Updated request</p>
+                      <p className="mt-0.5 font-medium text-foreground">{item.after.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{item.after.detail}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {report.added.length > 0 && (
+            <div className="space-y-1.5">
+              {report.added.map((item) => (
+                <div key={item.id} className="flex items-start gap-2 rounded-xl border border-success/25 bg-success/[0.05] p-2.5 text-[12px]">
+                  <PlusCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                  <div>
+                    <p className="font-medium text-success">Added: {item.title}</p>
+                    <p className="text-[11px] text-muted-foreground">{item.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {report.removed.length > 0 && (
+            <div className="space-y-1.5">
+              {report.removed.map((item) => (
+                <div key={item.id} className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/[0.05] p-2.5 text-[12px]">
+                  <MinusCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                  <div>
+                    <p className="font-medium text-danger">Not mentioned in follow-up: {item.title}</p>
+                    <p className="text-[11px] text-muted-foreground">{item.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

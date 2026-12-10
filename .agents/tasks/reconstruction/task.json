@@ -1,0 +1,7 @@
+{
+  "task_id": "task-reconstruction",
+  "task_description": "Reconstruct the 67 zero-byte files (plus jsconfig.json and route renames) of the BriefReady Base44 TanStack Start app so it runs again: server boilerplate, auth libs, shadcn ui kit, app components, and the /templates route.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}
