@@ -144,10 +144,16 @@ test("Persistence & cross-user data isolation: User B cannot read, update, or de
 });
 
 test("Cloudflare D1 adapter compatibility: executes migration, auth, persistence, and isolation over D1 prepare/bind API", async () => {
-  const migrationSql = fs.readFileSync(path.resolve(process.cwd(), "migrations/0001_initial.sql"), "utf8");
+  const migrationsDir = path.resolve(process.cwd(), "migrations");
+  const migrationFiles = fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
   const backing = new DatabaseSync(":memory:");
   backing.exec("PRAGMA foreign_keys = ON;");
-  backing.exec(migrationSql);
+  for (const file of migrationFiles) {
+    backing.exec(fs.readFileSync(path.join(migrationsDir, file), "utf8"));
+  }
 
   const d1Mock = {
     prepare(sql) {

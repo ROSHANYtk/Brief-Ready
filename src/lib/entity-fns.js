@@ -29,6 +29,7 @@ const BriefRequirementSchema = z.object({
       note: z.string().max(500),
     })
     .optional(),
+  contradictsIds: z.array(z.string().max(80)).max(20).optional(),
 });
 
 const SuggestionSchema = z.object({
@@ -63,6 +64,9 @@ const QuestionSchema = z.object({
   why: z.string().max(400).optional(),
   priority: z.enum(["high", "medium", "low"]),
   asked: z.boolean(),
+  category: z.string().max(40).nullable().optional(),
+  targetIds: z.array(z.string().max(80)).max(25).optional(),
+  covers: z.array(z.string().max(80)).max(25).optional(),
 });
 
 const RiskSchema = z.object({
@@ -133,6 +137,7 @@ export const saveBriefFn = createServerFn({ method: "POST" })
       brief: BriefDocSchema.nullable().optional(),
       deliverables: z.array(DeliverableSchema).max(20).optional(),
       questions: z.array(QuestionSchema).max(3).optional(),
+      approved_dependency_edges: z.array(z.string().max(200)).max(100).optional(),
       approved_at: z.string().max(60).nullable().optional(),
     }),
   )
@@ -168,6 +173,234 @@ export const removeBriefFn = createServerFn({ method: "POST" })
       throw err;
     }
     return { deleted: true };
+  });
+
+export const listBriefVersionsFn = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ briefId: z.string().min(1).max(120) }))
+  .handler(async ({ data, context }) => {
+    const { listBriefVersions } = await import("./db.server.js");
+    const versions = await listBriefVersions(context.user.id, data.briefId);
+    if (!versions) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+    return versions;
+  });
+
+export const saveBriefVersionFn = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      briefId: z.string().min(1).max(120),
+      clientMessage: z.string().trim().min(12).max(10000),
+      summary: z.string().max(800).optional(),
+      extractedRequirements: z.array(BriefRequirementSchema).max(25).optional(),
+      sourceMode: z.enum(["deterministic", "ai_verified"]).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { getUserBrief, createBriefVersion, updateUserBrief, createAuditEvent } = await import("./db.server.js");
+    const { buildFollowUpVersion } = await import("@/lib/dsa/versionIntelligence");
+    const { computeRisk } = await import("@/lib/risk");
+
+    const brief = await getUserBrief(context.user.id, data.briefId);
+    if (!brief) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const built = buildFollowUpVersion({
+      baselineRequirements: brief.requirements ?? [],
+      newMessage: data.clientMessage,
+      extractedRequirements: data.extractedRequirements ?? null,
+    });
+    const nextRisk = computeRisk(data.clientMessage, built.requirements, {
+      approvedEdgeKeys: brief.approved_dependency_edges ?? [],
+    });
+
+    const version = await createBriefVersion(context.user.id, data.briefId, {
+      client_message: data.clientMessage,
+      summary: data.summary ?? brief.summary ?? "",
+      requirements: built.requirements,
+      risk: nextRisk,
+      diff_summary: built.diff.summary,
+      source_mode: data.sourceMode ?? "deterministic",
+    });
+
+    const updatedBrief = await updateUserBrief(context.user.id, data.briefId, {
+      client_message: data.clientMessage,
+      summary: data.summary ?? brief.summary,
+      requirements: built.requirements,
+      risk: nextRisk,
+      status: brief.status === "approved" ? "review" : brief.status,
+    });
+
+    await createAuditEvent(context.user.id, data.briefId, {
+      actor_type: "human",
+      event_type: "version_saved",
+      target_type: "brief_version",
+      target_id: version.id,
+      previous_value: { requirementsCount: (brief.requirements ?? []).length },
+      new_value: { versionNumber: version.version_number, diff: built.diff.summary },
+      evidence_ref: { quote: data.clientMessage.slice(0, 240) },
+      reason: `Saved client request v${version.version_number} (+${built.diff.summary.addedCount} added, ~${built.diff.summary.modifiedCount} modified, -${built.diff.summary.removedCount} removed).`,
+    });
+
+    return { version, brief: updatedBrief, diff: built.diff };
+  });
+
+export const listClarificationResolutionsFn = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ briefId: z.string().min(1).max(120) }))
+  .handler(async ({ data, context }) => {
+    const { listClarificationResolutions } = await import("./db.server.js");
+    const rows = await listClarificationResolutions(context.user.id, data.briefId);
+    if (!rows) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+    return rows;
+  });
+
+export const recordClarificationAnswerFn = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      briefId: z.string().min(1).max(120),
+      questionId: z.string().min(1).max(80),
+      questionText: z.string().min(1).max(400),
+      clientAnswer: z.string().trim().min(2).max(2000),
+      questionCategory: z.string().max(40).nullable().optional(),
+      targetIds: z.array(z.string().max(80)).max(25).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const {
+      getUserBrief,
+      updateUserBrief,
+      createClarificationResolution,
+      createAuditEvent,
+    } = await import("./db.server.js");
+    const { assessClarificationAnswer } = await import("@/lib/dsa/clarificationResolution");
+    const { computeRisk } = await import("@/lib/risk");
+
+    const brief = await getUserBrief(context.user.id, data.briefId);
+    if (!brief) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const questionObj = {
+      id: data.questionId,
+      question: data.questionText,
+      category: data.questionCategory ?? null,
+      targetIds: data.targetIds ?? [],
+    };
+    const assessment = assessClarificationAnswer({
+      question: questionObj,
+      answer: data.clientAnswer,
+      requirements: brief.requirements ?? [],
+    });
+
+    const nextQuestions = (brief.questions ?? []).map((q) =>
+      q.id === data.questionId ? { ...q, asked: true } : q,
+    );
+    const nextRisk = computeRisk(brief.client_message, assessment.updatedRequirements, {
+      approvedEdgeKeys: brief.approved_dependency_edges ?? [],
+    });
+
+    const updatedBrief = await updateUserBrief(context.user.id, data.briefId, {
+      requirements: assessment.updatedRequirements,
+      questions: nextQuestions,
+      risk: nextRisk,
+    });
+
+    const resolution = await createClarificationResolution(context.user.id, data.briefId, {
+      question_id: data.questionId,
+      question_text: data.questionText,
+      client_answer: data.clientAnswer,
+      affected_requirement_ids: assessment.affectedIds,
+      reassessment: assessment.reassessments,
+    });
+
+    await createAuditEvent(context.user.id, data.briefId, {
+      actor_type: "human",
+      event_type: "clarification_answered",
+      target_type: "question",
+      target_id: data.questionId,
+      previous_value: { question: data.questionText },
+      new_value: {
+        answer: data.clientAnswer,
+        sufficient: assessment.sufficient,
+        reassessments: assessment.reassessments,
+      },
+      evidence_ref: { quote: data.clientAnswer },
+      reason: assessment.summary,
+    });
+
+    return { resolution, brief: updatedBrief, assessment };
+  });
+
+export const listAuditEventsFn = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ briefId: z.string().min(1).max(120), limit: z.number().int().min(1).max(500).optional() }))
+  .handler(async ({ data, context }) => {
+    const { listAuditEvents } = await import("./db.server.js");
+    const events = await listAuditEvents(context.user.id, data.briefId, data.limit ?? 200);
+    if (!events) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+    return events;
+  });
+
+export const appendAuditEventFn = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      briefId: z.string().min(1).max(120),
+      actorType: z.enum(["human", "system", "ai_verified"]).optional(),
+      eventType: z.enum([
+        "requirement_updated",
+        "edge_approved",
+        "version_saved",
+        "clarification_answered",
+        "impact_flagged",
+        "brief_approved",
+        "brief_reopened",
+      ]),
+      targetType: z.string().max(80).optional(),
+      targetId: z.string().max(120).optional(),
+      previousValue: z.any().optional(),
+      newValue: z.any().optional(),
+      evidenceRef: z.any().optional(),
+      reason: z.string().max(600).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { createAuditEvent } = await import("./db.server.js");
+    const evt = await createAuditEvent(context.user.id, data.briefId, {
+      actor_type: data.actorType ?? "human",
+      event_type: data.eventType,
+      target_type: data.targetType ?? "",
+      target_id: data.targetId ?? "",
+      previous_value: data.previousValue,
+      new_value: data.newValue,
+      evidence_ref: data.evidenceRef,
+      reason: data.reason ?? "",
+    });
+    if (!evt) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+    return evt;
   });
 
 export const listClientsFn = createServerFn({ method: "GET" })

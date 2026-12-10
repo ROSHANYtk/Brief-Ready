@@ -162,6 +162,18 @@ function BriefLayout() {
             >
               Brief
             </Link>
+            <Link
+              to="/briefs/$briefId/history"
+              params={{ briefId }}
+              className={cn(
+                tabBase,
+                pathname.replace(/\/$/, "") === `${findingsPath}/history`
+                  ? "border-primary text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              History
+            </Link>
           </nav>
         </div>
       </header>

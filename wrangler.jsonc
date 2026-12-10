@@ -8,7 +8,7 @@
     {
       "binding": "DB",
       "database_name": "briefready-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "fc6ec7f2-6062-424e-8583-b4e3a18e144e",
       "migrations_dir": "migrations"
     }
   ]

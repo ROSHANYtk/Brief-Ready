@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, MessageSquarePlus, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { MAX_CLARIFICATION_QUESTIONS } from "@/lib/briefVerification";
@@ -12,8 +12,11 @@ const PRIORITY = {
 
 const RANK = { high: 0, medium: 1, low: 2 };
 
-export default function QuestionList({ items = [], onChange }) {
+export default function QuestionList({ items = [], onChange, resolutions = [], onRecordAnswer }) {
   const [draft, setDraft] = useState("");
+  const [answeringId, setAnsweringId] = useState(null);
+  const [answerDraft, setAnswerDraft] = useState("");
+  const [savingAnswer, setSavingAnswer] = useState(false);
   const ordered = [...items]
     .sort((a, b) => (RANK[a.priority] ?? 1) - (RANK[b.priority] ?? 1))
     .slice(0, MAX_CLARIFICATION_QUESTIONS);
@@ -86,7 +89,75 @@ export default function QuestionList({ items = [], onChange }) {
                   >
                     <Check className="h-2.5 w-2.5" /> {item.asked ? "Asked" : "Mark asked"}
                   </button>
+                  {onRecordAnswer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnsweringId(answeringId === item.id ? null : item.id);
+                        setAnswerDraft("");
+                      }}
+                      className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.1em] text-primary/75 transition-colors hover:text-primary"
+                    >
+                      <MessageSquarePlus className="h-2.5 w-2.5" /> Record answer
+                    </button>
+                  )}
                 </div>
+
+                {answeringId === item.id && onRecordAnswer && (
+                  <div className="mt-2.5 space-y-2 rounded-xl border border-white/10 bg-black/30 p-2.5">
+                    <textarea
+                      value={answerDraft}
+                      onChange={(e) => setAnswerDraft(e.target.value)}
+                      rows={2}
+                      placeholder="Paste exact client answer (e.g. Fixed budget is $15,000 and launch date is 2026-06-15)…"
+                      className="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11.5px] text-foreground placeholder:text-white/25 focus:border-primary/50 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingAnswer || answerDraft.trim().length < 2}
+                        onClick={async () => {
+                          setSavingAnswer(true);
+                          try {
+                            await onRecordAnswer(item, answerDraft.trim());
+                            setAnsweringId(null);
+                            setAnswerDraft("");
+                          } finally {
+                            setSavingAnswer(false);
+                          }
+                        }}
+                        className="rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-40"
+                      >
+                        {savingAnswer ? "Reassessing…" : "Save & reassess"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAnsweringId(null)}
+                        className="text-[11px] text-white/40 hover:text-foreground"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resolutions
+                  .filter((res) => res.question_id === item.id)
+                  .map((res) => (
+                    <div key={res.id} className="mt-2 rounded-xl border border-success/20 bg-success/[0.04] px-2.5 py-2 text-[11px]">
+                      <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-success">Client answer recorded</p>
+                      <p className="mt-0.5 text-foreground/85">“{res.client_answer}”</p>
+                      {res.reassessment?.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 text-[10.5px] text-muted-foreground">
+                          {res.reassessment.map((r, idx) => (
+                            <li key={idx}>
+                              {r.title}: <span className="font-mono uppercase">{r.previousStatus} → {r.newStatus}</span> ({r.note})
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))}
               </div>
               <button
                 type="button"

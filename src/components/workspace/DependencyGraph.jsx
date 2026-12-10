@@ -4,8 +4,15 @@ import { buildRequirementDependencyGraph } from "@/lib/dsa/dependencyGraph";
 import StatusPill from "./StatusPill";
 import { cn } from "@/lib/utils";
 
-export default function DependencyGraph({ requirements = [], selectedId, onSelect }) {
-  const [approvedKeys, setApprovedKeys] = useState([]);
+export default function DependencyGraph({
+  requirements = [],
+  selectedId,
+  onSelect,
+  approvedEdgeKeys: controlledApprovedKeys,
+  onToggleApproveEdge,
+}) {
+  const [localApprovedKeys, setLocalApprovedKeys] = useState([]);
+  const approvedKeys = controlledApprovedKeys ?? localApprovedKeys;
   const graph = useMemo(
     () => buildRequirementDependencyGraph(requirements, [], approvedKeys),
     [requirements, approvedKeys],
@@ -16,7 +23,11 @@ export default function DependencyGraph({ requirements = [], selectedId, onSelec
   const upstreamSet = new Set(selectedNode?.upstreamIds ?? []);
 
   function toggleApproveEdge(key) {
-    setApprovedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+    if (onToggleApproveEdge) {
+      onToggleApproveEdge(key);
+      return;
+    }
+    setLocalApprovedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   }
 
   if (requirements.length === 0) return null;

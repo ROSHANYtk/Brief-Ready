@@ -9,6 +9,7 @@ import QuestionList from "@/components/workspace/QuestionList";
 import ScopeDriftPanel from "@/components/workspace/ScopeDriftPanel";
 import { formatBrief } from "@/lib/briefMarkdown";
 import { exportFormatMeta, readPrefs } from "@/lib/prefs";
+import { appendAuditEvent, listClarificationResolutions, recordClarificationAnswer } from "@/lib/briefStore";
 
 export const Route = createFileRoute("/_authed/briefs/$briefId/brief")({
   ssr: false,
@@ -18,11 +19,25 @@ export const Route = createFileRoute("/_authed/briefs/$briefId/brief")({
 function BriefPage() {
   const { brief, updateBrief, saveBriefNow } = useBrief();
   const [format, setFormat] = useState("markdown");
+  const [resolutions, setResolutions] = useState([]);
   const formatMeta = exportFormatMeta(format);
 
   useEffect(() => {
     setFormat(readPrefs().exportFormat);
   }, []);
+
+  useEffect(() => {
+    if (!brief?.id) return;
+    let alive = true;
+    listClarificationResolutions(brief.id)
+      .then((rows) => {
+        if (alive && Array.isArray(rows)) setResolutions(rows);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [brief?.id]);
 
   const doc = brief.brief;
 
@@ -65,7 +80,43 @@ function BriefPage() {
       status: nextStatus,
       approved_at: new Date().toISOString(),
     });
+    appendAuditEvent({
+      briefId: brief.id,
+      actorType: "human",
+      eventType: nextStatus === "approved" ? "brief_approved" : "brief_reopened",
+      targetType: "brief",
+      targetId: brief.id,
+      previousValue: { status: brief.status },
+      newValue: { status: nextStatus },
+      reason: nextStatus === "approved" ? "Brief approved by human reviewer." : "Brief moved back to review.",
+    }).catch(() => {});
     toast.success(nextStatus === "approved" ? "Brief marked as approved" : "Brief moved back to review");
+  }
+
+  async function handleRecordAnswer(question, clientAnswer) {
+    try {
+      const res = await recordClarificationAnswer({
+        briefId: brief.id,
+        questionId: question.id,
+        questionText: question.question,
+        clientAnswer,
+        questionCategory: question.category ?? null,
+        targetIds: question.targetIds ?? question.covers ?? [],
+      });
+      if (res?.brief) {
+        updateBrief({
+          requirements: res.brief.requirements,
+          questions: res.brief.questions,
+          risk: res.brief.risk,
+        });
+      }
+      if (res?.resolution) {
+        setResolutions((prev) => [res.resolution, ...prev]);
+      }
+      toast.success(res?.assessment?.summary || "Clarification answer recorded");
+    } catch (err) {
+      toast.error(err?.message || "Could not record clarification answer");
+    }
   }
 
   return (
@@ -111,7 +162,12 @@ function BriefPage() {
 
         <div className="space-y-3">
           <DeliverableList items={brief.deliverables ?? []} onChange={(items) => updateBrief({ deliverables: items })} />
-          <QuestionList items={brief.questions ?? []} onChange={(items) => updateBrief({ questions: items })} />
+          <QuestionList
+            items={brief.questions ?? []}
+            onChange={(items) => updateBrief({ questions: items })}
+            resolutions={resolutions}
+            onRecordAnswer={handleRecordAnswer}
+          />
 
           <div className="glass-soft flex items-start gap-2.5 rounded-2xl p-4">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
@@ -122,7 +178,20 @@ function BriefPage() {
         </div>
       </div>
 
-      <ScopeDriftPanel baselineRequirements={brief.requirements ?? []} />
+      <ScopeDriftPanel
+        baselineRequirements={brief.requirements ?? []}
+        briefId={brief.id}
+        onBriefUpdated={(updated) => {
+          if (updated) {
+            updateBrief({
+              client_message: updated.client_message,
+              requirements: updated.requirements,
+              risk: updated.risk,
+              status: updated.status,
+            });
+          }
+        }}
+      />
     </div>
   );
 }
