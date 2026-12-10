@@ -1,4 +1,15 @@
-import { getBriefFn, listBriefsFn, removeBriefFn, saveBriefFn } from "@/lib/entity-fns";
+import {
+  appendAuditEventFn,
+  getBriefFn,
+  listAuditEventsFn,
+  listBriefsFn,
+  listBriefVersionsFn,
+  listClarificationResolutionsFn,
+  recordClarificationAnswerFn,
+  removeBriefFn,
+  saveBriefFn,
+  saveBriefVersionFn,
+} from "@/lib/entity-fns";
 
 function stripBuiltIns(record) {
   const { created_date, updated_date, created_by_id, created_by, ...data } = record;
@@ -24,4 +35,28 @@ export async function saveBrief(brief) {
 
 export async function removeBrief(id) {
   return removeBriefFn({ data: { id } });
+}
+
+export async function listBriefVersions(briefId) {
+  return listBriefVersionsFn({ data: { briefId } });
+}
+
+export async function saveBriefVersion(payload) {
+  return saveBriefVersionFn({ data: payload });
+}
+
+export async function listClarificationResolutions(briefId) {
+  return listClarificationResolutionsFn({ data: { briefId } });
+}
+
+export async function recordClarificationAnswer(payload) {
+  return recordClarificationAnswerFn({ data: payload });
+}
+
+export async function listAuditEvents(briefId, limit = 200) {
+  return listAuditEventsFn({ data: { briefId, limit } });
+}
+
+export async function appendAuditEvent(payload) {
+  return appendAuditEventFn({ data: payload });
 }

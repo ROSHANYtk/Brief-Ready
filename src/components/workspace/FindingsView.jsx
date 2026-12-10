@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Lightbulb, Loader2, Plus, ShieldAlert, Sparkles, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lightbulb, Loader2, Plus, ShieldAlert, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import RequirementCard from "./RequirementCard";
 import EvidenceMessage from "./EvidenceMessage";
@@ -8,6 +8,8 @@ import RiskRadar from "./RiskRadar";
 import DependencyGraph from "./DependencyGraph";
 import { computeRisk } from "@/lib/risk";
 import { generateProjectBrief } from "@/lib/server-fns";
+import { analyzeRequirementImpact, applyImpactReviewFlags } from "@/lib/dsa/impactAnalysis";
+import { appendAuditEvent } from "@/lib/briefStore";
 
 export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId }) {
   const navigate = useNavigate();
@@ -15,10 +17,12 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
   const [statusFilter, setStatusFilter] = useState("all");
   const [generating, setGenerating] = useState(false);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
+  const [impactReport, setImpactReport] = useState(null);
 
   const requirements = brief.requirements ?? [];
   const suggestions = brief.optional_suggestions ?? [];
-  const risk = computeRisk(brief.client_message, requirements);
+  const approvedEdgeKeys = brief.approved_dependency_edges ?? [];
+  const risk = computeRisk(brief.client_message, requirements, { approvedEdgeKeys });
 
   const counts = {
     confirmed: requirements.filter((r) => r.status === "confirmed").length,
@@ -33,15 +37,75 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
     statusFilter === "all" ? requirements : requirements.filter((r) => r.status === statusFilter);
 
   function updateRequirement(id, patch) {
+    const previousReq = requirements.find((r) => r.id === id) ?? null;
+    let nextReq = null;
     const next = requirements.map((r) => {
       if (r.id !== id) return r;
       const updated = { ...r, ...patch };
       if (patch.status && patch.status !== "needs_review") {
         delete updated.contradictsIds;
       }
+      nextReq = updated;
       return updated;
     });
     updateBrief({ requirements: next });
+
+    if (previousReq && nextReq) {
+      const impact = analyzeRequirementImpact({
+        requirements: next,
+        changedId: id,
+        previousReq,
+        nextReq,
+        approvedEdgeKeys,
+      });
+      setImpactReport(impact.hasImpact ? impact : null);
+
+      appendAuditEvent({
+        briefId,
+        actorType: "human",
+        eventType: "requirement_updated",
+        targetType: "requirement",
+        targetId: id,
+        previousValue: { status: previousReq.status, title: previousReq.title, detail: previousReq.detail },
+        newValue: { status: nextReq.status, title: nextReq.title, detail: nextReq.detail },
+        evidenceRef: nextReq.evidence?.[0] ?? null,
+        reason: `Updated "${nextReq.title}" (${previousReq.status} -> ${nextReq.status}).`,
+      }).catch(() => {});
+    }
+  }
+
+  function handleToggleApproveEdge(edgeKey) {
+    const exists = approvedEdgeKeys.includes(edgeKey);
+    const next = exists ? approvedEdgeKeys.filter((k) => k !== edgeKey) : [...approvedEdgeKeys, edgeKey];
+    updateBrief({ approved_dependency_edges: next });
+    appendAuditEvent({
+      briefId,
+      actorType: "human",
+      eventType: "edge_approved",
+      targetType: "dependency_edge",
+      targetId: edgeKey,
+      previousValue: { approved: exists },
+      newValue: { approved: !exists },
+      reason: exists ? `Unapproved inferred dependency ${edgeKey}.` : `Approved inferred dependency ${edgeKey} as confirmed blocker.`,
+    }).catch(() => {});
+  }
+
+  function handleFlagImpactedForReview() {
+    if (!impactReport?.allConfirmedImpacts?.length) return;
+    const next = applyImpactReviewFlags(requirements, impactReport);
+    updateBrief({ requirements: next });
+    appendAuditEvent({
+      briefId,
+      actorType: "human",
+      eventType: "impact_flagged",
+      targetType: "requirement",
+      targetId: impactReport.changedId,
+      previousValue: { impactedIds: impactReport.allConfirmedImpacts.map((i) => i.id) },
+      newValue: { status: "needs_review", count: impactReport.allConfirmedImpacts.length },
+      reason: `Flagged ${impactReport.allConfirmedImpacts.length} downstream requirement(s) for human review after "${impactReport.changedTitle}" changed.`,
+    }).catch(() => {});
+    toast.success(`Flagged ${impactReport.allConfirmedImpacts.length} downstream requirement(s) as Needs Review`);
+    setImpactReport(null);
   }
 
   function includeSuggestion(suggestion) {
@@ -179,6 +243,72 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)]">
         <div className="space-y-4">
+          {impactReport?.hasImpact && (
+            <div className="rounded-2xl border border-warn/35 bg-warn/[0.06] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" />
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-warn">
+                      Requirement impact intelligence
+                    </p>
+                    <p className="mt-1 text-[12.5px] font-medium text-foreground">
+                      Change to “{impactReport.changedTitle}” — {impactReport.summary}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setImpactReport(null)}
+                  className="text-white/40 hover:text-foreground"
+                  aria-label="Dismiss impact report"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {impactReport.allConfirmedImpacts.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {impactReport.allConfirmedImpacts.map((hit) => (
+                    <div
+                      key={hit.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-[11.5px]"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium text-foreground">{hit.title}</span>
+                        <span className="ml-2 font-mono text-[9.5px] uppercase text-white/45">
+                          {hit.impactKind} (depth {hit.depth}) · {hit.severity} severity
+                        </span>
+                        <p className="text-[10.5px] text-muted-foreground">{hit.pathTitles.join(" → ")}</p>
+                      </div>
+                      {hit.requiresHumanReview && (
+                        <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[9px] uppercase text-primary">
+                          Review needed
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleFlagImpactedForReview}
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3 py-1.5 text-[11.5px] font-medium text-primary hover:bg-primary/25"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    Flag {impactReport.allConfirmedImpacts.length} affected requirement
+                    {impactReport.allConfirmedImpacts.length === 1 ? "" : "s"} as Needs Review
+                  </button>
+                </div>
+              )}
+
+              {impactReport.advisoryImpacts.length > 0 && (
+                <p className="mt-2.5 text-[11px] text-white/45">
+                  Advisory (unapproved inferred edges): {impactReport.advisoryImpacts.map((a) => a.title).join(", ")}.
+                  Approve edges in the Dependency Graph to treat them as confirmed blockers.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-2 md:grid-cols-2">
             {filteredRequirements.map((req) => (
               <RequirementCard
@@ -257,7 +387,13 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
 
         <div className="space-y-3">
           <RiskRadar risk={risk} />
-          <DependencyGraph requirements={requirements} selectedId={selected} onSelect={setSelected} />
+          <DependencyGraph
+            requirements={requirements}
+            selectedId={selected}
+            onSelect={setSelected}
+            approvedEdgeKeys={approvedEdgeKeys}
+            onToggleApproveEdge={handleToggleApproveEdge}
+          />
           {brief.client_message && (
             <EvidenceMessage
               message={brief.client_message}

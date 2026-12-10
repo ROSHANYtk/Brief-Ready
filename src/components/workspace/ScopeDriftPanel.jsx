@@ -1,15 +1,59 @@
-import { useState } from "react";
-import { GitCompare, PlusCircle, MinusCircle, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { GitCompare, History, MinusCircle, PlusCircle, RefreshCw, Save } from "lucide-react";
+import { toast } from "sonner";
 import { detectScopeDrift } from "@/lib/dsa/scopeDrift";
+import { compareBriefVersions } from "@/lib/dsa/versionIntelligence";
+import { listBriefVersions, saveBriefVersion } from "@/lib/briefStore";
 
-export default function ScopeDriftPanel({ baselineRequirements = [] }) {
+export default function ScopeDriftPanel({ baselineRequirements = [], briefId = null, onBriefUpdated }) {
   const [followUp, setFollowUp] = useState("");
   const [report, setReport] = useState(null);
+  const [versions, setVersions] = useState([]);
+  const [savingVersion, setSavingVersion] = useState(false);
+
+  useEffect(() => {
+    if (!briefId) return;
+    let alive = true;
+    listBriefVersions(briefId)
+      .then((rows) => {
+        if (alive && Array.isArray(rows)) setVersions(rows);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [briefId]);
 
   function runComparison() {
     const trimmed = followUp.trim();
     if (trimmed.length < 12) return;
     setReport(detectScopeDrift(baselineRequirements, trimmed));
+  }
+
+  async function handleSaveVersion() {
+    const trimmed = followUp.trim();
+    if (!briefId || trimmed.length < 12 || savingVersion) return;
+    setSavingVersion(true);
+    try {
+      const res = await saveBriefVersion({
+        briefId,
+        clientMessage: trimmed,
+        sourceMode: "deterministic",
+      });
+      setReport(res.diff);
+      const nextVersions = await listBriefVersions(briefId);
+      setVersions(nextVersions);
+      onBriefUpdated?.(res.brief);
+      toast.success(`Saved client request v${res.version.version_number} (v1 preserved)`);
+    } catch (err) {
+      toast.error(err?.message || "Could not save client request version");
+    } finally {
+      setSavingVersion(false);
+    }
+  }
+
+  function compareTwoVersions(baseVer, targetVer) {
+    setReport(compareBriefVersions(baseVer, targetVer));
   }
 
   return (
@@ -38,15 +82,62 @@ export default function ScopeDriftPanel({ baselineRequirements = [] }) {
           placeholder="Actually we also need SSO login, and the budget is now $12k instead of $18k. Launch moved to 5 weeks."
           className="min-w-0 flex-1 resize-y rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-[12px] text-foreground/90 placeholder:text-white/25 focus:border-primary/50 focus:outline-none"
         />
-        <button
-          type="button"
-          onClick={runComparison}
-          disabled={followUp.trim().length < 12}
-          className="shrink-0 self-start rounded-full border border-primary/40 bg-primary/15 px-4 py-2 text-[12px] font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
-        >
-          Detect scope drift
-        </button>
+        <div className="flex shrink-0 flex-wrap items-start gap-2">
+          <button
+            type="button"
+            onClick={runComparison}
+            disabled={followUp.trim().length < 12}
+            className="rounded-full border border-primary/40 bg-primary/15 px-4 py-2 text-[12px] font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
+          >
+            Detect scope drift
+          </button>
+          {briefId && (
+            <button
+              type="button"
+              onClick={handleSaveVersion}
+              disabled={savingVersion || followUp.trim().length < 12}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-2 text-[12px] text-foreground/85 transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-40"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savingVersion ? "Saving…" : "Save as new version"}
+            </button>
+          )}
+        </div>
       </div>
+
+      {versions.length > 0 && (
+        <div className="mt-4 border-t border-white/[0.06] pt-3">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
+            <History className="h-3 w-3 text-primary" /> Request versions ({versions.length})
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {versions.map((ver) => {
+              const v1 = versions[versions.length - 1];
+              return (
+                <div
+                  key={ver.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2 text-[11.5px]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-mono text-[10px] uppercase text-primary">v{ver.version_number}</span>
+                    <span className="ml-2 text-white/35">{ver.source_mode}</span>
+                    <p className="mt-0.5 truncate text-muted-foreground">{ver.client_message}</p>
+                  </div>
+                  {v1 && ver.id !== v1.id && (
+                    <button
+                      type="button"
+                      onClick={() => compareTwoVersions(v1, ver)}
+                      className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-white/60 hover:border-primary/40 hover:text-primary"
+                    >
+                      Compare vs v1
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {report && (
         <div className="mt-4 space-y-3 border-t border-white/[0.06] pt-4">
