@@ -35,6 +35,20 @@ export default function DependencyGraph({ requirements = [], selectedId, onSelec
         </span>
       </div>
 
+      {selectedNode && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-3 font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/45">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-primary" /> Selected
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-warn" /> Downstream ({selectedNode.downstreamIds.length})
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-success" /> Prerequisite ({selectedNode.upstreamIds.length})
+          </span>
+        </div>
+      )}
+
       {graph.cycles.length > 0 && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-danger/35 bg-danger/10 p-3 text-[12px] text-danger">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -141,10 +155,10 @@ export default function DependencyGraph({ requirements = [], selectedId, onSelec
                     highlighted ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span className="max-w-[30%] truncate">{fromNode?.title ?? edge.from}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="min-w-0 max-w-full truncate sm:max-w-[34%]">{fromNode?.title ?? edge.from}</span>
                     <ArrowRight className="h-3 w-3 shrink-0 text-primary/70" />
-                    <span className="max-w-[30%] truncate">{toNode?.title ?? edge.to}</span>
+                    <span className="min-w-0 max-w-full truncate sm:max-w-[34%]">{toNode?.title ?? edge.to}</span>
                     <span
                       className={cn(
                         "ml-auto shrink-0 rounded-full border px-1.5 py-[1px] font-mono text-[8.5px] uppercase",

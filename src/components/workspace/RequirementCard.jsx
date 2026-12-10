@@ -15,10 +15,10 @@ const CATEGORY = {
 };
 
 const STATUSES = [
-  { value: "confirmed", label: "Confirmed" },
-  { value: "unclear", label: "Unclear" },
-  { value: "missing", label: "Missing" },
-  { value: "needs_review", label: "Needs Review" },
+  { value: "confirmed", label: "Confirmed", activeCls: "border border-success/40 bg-success/15 text-success" },
+  { value: "unclear", label: "Unclear", activeCls: "border border-warn/40 bg-warn/15 text-warn" },
+  { value: "missing", label: "Missing", activeCls: "border border-danger/40 bg-danger/15 text-danger" },
+  { value: "needs_review", label: "Needs Review", activeCls: "border border-primary/40 bg-primary/15 text-primary" },
 ];
 
 export default function RequirementCard({ requirement, selected, onSelect, onUpdate }) {
@@ -41,6 +41,7 @@ export default function RequirementCard({ requirement, selected, onSelect, onUpd
     <div
       role="button"
       tabIndex={0}
+      aria-pressed={selected}
       onClick={() => onSelect(selected ? null : requirement.id)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -156,7 +157,7 @@ export default function RequirementCard({ requirement, selected, onSelect, onUpd
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
-        {STATUSES.map(({ value, label }) => (
+        {STATUSES.map(({ value, label, activeCls }) => (
           <button
             key={value}
             type="button"
@@ -164,7 +165,7 @@ export default function RequirementCard({ requirement, selected, onSelect, onUpd
             className={cn(
               "rounded-full px-2 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] transition-colors",
               requirement.status === value
-                ? "bg-white/10 text-foreground"
+                ? activeCls
                 : "text-white/25 hover:bg-white/5 hover:text-foreground/70",
             )}
           >

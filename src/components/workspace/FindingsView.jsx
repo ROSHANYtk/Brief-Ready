@@ -12,6 +12,7 @@ import { generateProjectBrief } from "@/lib/server-fns";
 export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId }) {
   const navigate = useNavigate();
   const [selected, setSelected] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [generating, setGenerating] = useState(false);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
@@ -28,6 +29,8 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
 
   const hasNeedsReview = counts.needs_review > 0;
   const canGenerate = requirements.length > 0 && (!hasNeedsReview || reviewConfirmed);
+  const filteredRequirements =
+    statusFilter === "all" ? requirements : requirements.filter((r) => r.status === statusFilter);
 
   function updateRequirement(id, patch) {
     const next = requirements.map((r) => {
@@ -132,25 +135,39 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
       </div>
 
       <div className="glass-soft flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] uppercase tracking-[0.12em]">
-          <span className="text-success">{counts.confirmed} Confirmed</span>
-          <span className="text-white/15">/</span>
-          <span className="text-warn">{counts.unclear} Unclear</span>
-          <span className="text-white/15">/</span>
-          <span className="text-danger">{counts.missing} Missing</span>
-          <span className="text-white/15">/</span>
-          <span className="text-primary">{counts.needs_review} Needs Review</span>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em]">
+          {[
+            { id: "all", label: `All (${requirements.length})`, cls: "text-foreground" },
+            { id: "confirmed", label: `${counts.confirmed} Confirmed`, cls: "text-success" },
+            { id: "unclear", label: `${counts.unclear} Unclear`, cls: "text-warn" },
+            { id: "missing", label: `${counts.missing} Missing`, cls: "text-danger" },
+            { id: "needs_review", label: `${counts.needs_review} Needs Review`, cls: "text-primary" },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setStatusFilter(item.id)}
+              aria-pressed={statusFilter === item.id}
+              className={`rounded-full px-2.5 py-1 transition-colors ${item.cls} ${
+                statusFilter === item.id
+                  ? "bg-white/[0.12] ring-1 ring-white/20"
+                  : "opacity-75 hover:bg-white/[0.06] hover:opacity-100"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         {hasNeedsReview ? (
-          <label className="flex cursor-pointer items-center gap-2 text-[12px] text-foreground/85">
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3 py-1.5 text-[12px] text-foreground/90">
             <input
               type="checkbox"
               checked={reviewConfirmed}
               onChange={(e) => setReviewConfirmed(e.target.checked)}
               className="h-3.5 w-3.5 rounded border-white/20 bg-black/40 accent-primary"
             />
-            <ShieldAlert className="h-3.5 w-3.5 text-primary" />
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>Confirm human review of {counts.needs_review} flagged item{counts.needs_review === 1 ? "" : "s"}</span>
           </label>
         ) : (
@@ -163,7 +180,7 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)]">
         <div className="space-y-4">
           <div className="grid gap-2 md:grid-cols-2">
-            {requirements.map((req) => (
+            {filteredRequirements.map((req) => (
               <RequirementCard
                 key={req.id}
                 requirement={req}
@@ -173,6 +190,19 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
               />
             ))}
           </div>
+
+          {requirements.length > 0 && filteredRequirements.length === 0 && (
+            <div className="glass rounded-2xl px-4 py-8 text-center">
+              <p className="text-[13px] text-muted-foreground">No requirements match this filter.</p>
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className="mt-3 rounded-full border border-white/15 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-foreground/80 hover:border-primary/40 hover:text-primary"
+              >
+                Show all ({requirements.length})
+              </button>
+            </div>
+          )}
 
           {requirements.length === 0 && (
             <div className="glass rounded-2xl px-4 py-10 text-center">

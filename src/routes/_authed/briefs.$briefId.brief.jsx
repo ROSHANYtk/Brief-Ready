@@ -60,10 +60,12 @@ function BriefPage() {
       toast.error("Resolve all Needs Review items in Findings before marking the brief as approved.");
       return;
     }
+    const nextStatus = brief.status === "approved" ? "review" : "approved";
     await (saveBriefNow ?? updateBrief)({
-      status: brief.status === "approved" ? "review" : "approved",
+      status: nextStatus,
       approved_at: new Date().toISOString(),
     });
+    toast.success(nextStatus === "approved" ? "Brief marked as approved" : "Brief moved back to review");
   }
 
   return (
@@ -80,7 +82,16 @@ function BriefPage() {
           <button
             type="button"
             onClick={toggleApproval}
-            className="inline-flex items-center gap-2 rounded-full border border-success/35 bg-success/10 px-4 py-2.5 text-[12.5px] font-medium text-success transition-colors hover:bg-success/20"
+            title={
+              brief.status !== "approved" && hasUnresolvedReview
+                ? "Resolve all Needs Review items in Findings first"
+                : undefined
+            }
+            className={
+              brief.status === "approved"
+                ? "inline-flex items-center gap-2 rounded-full bg-success px-4 py-2.5 text-[12.5px] font-semibold text-black transition-opacity hover:opacity-90"
+                : "inline-flex items-center gap-2 rounded-full border border-success/35 bg-success/10 px-4 py-2.5 text-[12.5px] font-medium text-success transition-colors hover:bg-success/20"
+            }
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
             {brief.status === "approved" ? "Approved" : "Mark as approved"}

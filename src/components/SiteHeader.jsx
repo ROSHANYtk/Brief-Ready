@@ -87,14 +87,14 @@ export default function SiteHeader() {
       `}</style>
 
       <header className="glass-nav sticky top-0 z-40">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:h-16 sm:flex-nowrap sm:px-5 sm:py-0">
 
           <Link to="/" className="group flex shrink-0 items-center gap-2.5">
             <BlockLogo />
             <BriefReadyWordmark />
           </Link>
 
-          <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+          <nav className="order-3 flex w-full min-w-0 items-center gap-0.5 overflow-x-auto sm:order-none sm:w-auto">
             {items.map((item) => {
               const active = pathname === item.to;
               return (
@@ -117,7 +117,7 @@ export default function SiteHeader() {
           <div className="flex shrink-0 items-center gap-2">
             <Link
               to="/analyze"
-              className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-[13px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+              className="group inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:px-4 sm:py-2 sm:text-[13px]"
             >
               Analyze a brief
               <span className="text-[11px] text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary">
