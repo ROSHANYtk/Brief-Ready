@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 
-export default function QuestionCard({ item }) {
+export default function QuestionCard({ item, index = 0 }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -17,7 +17,7 @@ export default function QuestionCard({ item }) {
   }
 
   return (
-    <article className="glass glass-hover group relative flex flex-col rounded-2xl p-4">
+    <article className="glass glass-hover group relative flex flex-col rounded-2xl p-4 animate-fade-up" style={{ animationDelay: `${index * 50}ms` }}>
       <div className="flex items-start justify-between gap-2">
         <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-primary">
           {item.category}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { getBrief, saveBrief } from "@/lib/briefStore";
-import { projectTypeLabel } from "@/lib/projectTypes";
+import { projectTypeLabel, getProjectAccent } from "@/lib/projectTypes";
 import { computeRisk } from "@/lib/risk";
 import RiskBadge from "@/components/workspace/RiskBadge";
 import { BriefContext } from "@/lib/briefContext";
@@ -126,6 +126,7 @@ function BriefLayout() {
                 <RiskBadge
                   risk={computeRisk(brief.client_message, brief.requirements)}
                   className="hidden sm:inline-flex"
+                  accentColor={getProjectAccent(brief.project_type)}
                 />
               )}
               <Link

@@ -12,6 +12,14 @@ export const Route = createFileRoute("/_authed/settings")({
     meta: [
       { title: "Settings — BriefReady" },
       { name: "description", content: "Choose your accent theme and the default format briefs copy out in." },
+      // Open Graph
+      { property: "og:title", content: "Settings — BriefReady" },
+      { property: "og:description", content: "Customize your BriefReady workspace settings and preferences." },
+      { property: "og:type", content: "website" },
+      // Twitter Card
+      { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "Settings — BriefReady" },
+      { name: "twitter:description", content: "Customize your workspace settings." },
     ],
   }),
   beforeLoad: requireAdmin,

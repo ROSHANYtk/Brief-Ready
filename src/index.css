@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Pricedown Font (Rockstar Games) ──────────────────────────────────────── */
+@font-face {
+  font-family: 'Pricedown';
+  src: url('/fonts/Pricedown Bl.otf') format('opentype');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
     --background: 240 8% 4%;
@@ -32,6 +41,10 @@
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
     --radius: 0.9rem;
+    --accent-website: 15 100% 60%;
+    --accent-webapp: 190 95% 43%;
+    --accent-mobile: 270 70% 62%;
+    --accent-desktop: 158 64% 52%;
     --font-heading: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
     --font-body: "Inter", "Helvetica Neue", Arial, sans-serif;
     --font-display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;

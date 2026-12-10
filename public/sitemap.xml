@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>http://localhost:5173/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>http://localhost:5173/dashboard</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>http://localhost:5173/questions</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>http://localhost:5173/guide</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>http://localhost:5173/clients</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>http://localhost:5173/risk-reports</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>http://localhost:5173/login</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>http://localhost:5173/register</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>http://localhost:5173/templates</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>http://localhost:5173/settings</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>http://localhost:5173/forgot-password</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>http://localhost:5173/reset-password</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>

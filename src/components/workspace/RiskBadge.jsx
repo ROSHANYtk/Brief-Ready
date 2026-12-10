@@ -12,9 +12,9 @@ export function riskTone(score) {
   return TONE[riskLevelMeta(score).level] ?? TONE.moderate;
 }
 
-export default function RiskBadge({ risk, className }) {
+export default function RiskBadge({ risk, className, accentColor }) {
   if (!risk) return null;
-  const color = riskTone(risk.score);
+  const color = accentColor ?? riskTone(risk.score);
   return (
     <span
       className={cn(

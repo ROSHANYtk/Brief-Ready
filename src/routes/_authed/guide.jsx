@@ -63,7 +63,7 @@ export default function GuidePage() {
       description="BriefReady does one job: prove what a client actually asked for before you quote it. Here is how to get the most out of it."
       actions={
         <Link
-          to="/analyze"
+          to="/"
           className="group inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-shadow duration-200 hover:shadow-[0_0_40px_-10px_hsl(var(--primary))]"
         >
           Paste a client message
