@@ -118,14 +118,14 @@ function DashboardPage() {
         </p>
       </div>
 
-      <div className="mt-3 grid gap-4 lg:grid-cols-3">
+      <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Activity Feed - Takes 1 column */}
-        <div className="lg:col-span-1">
+        <div className="min-w-0 lg:col-span-1">
           <ActivityFeed briefs={briefs} limit={8} />
         </div>
 
         {/* Brief List - Takes 2 columns */}
-        <div className="space-y-2 lg:col-span-2">
+        <div className="min-w-0 space-y-2 lg:col-span-2">
           {loading
             ? [0, 1, 2].map((key) => <div key={key} className="glass h-[76px] animate-pulse rounded-2xl opacity-60" />)
             : rows.map((brief, index) => <BriefRow key={brief.id} brief={brief} index={index} onUpdate={handleBriefUpdate} />)}

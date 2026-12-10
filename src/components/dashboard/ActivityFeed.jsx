@@ -118,13 +118,13 @@ export function ActivityFeed({ briefs, limit = 10 }) {
   }
 
   return (
-    <Card className="glass-card">
+    <Card className="glass-card min-w-0 max-w-full overflow-hidden">
       <CardHeader>
         <CardTitle className="text-sm font-medium">Recent Activity</CardTitle>
         <CardDescription>Latest updates across all briefs</CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="space-y-3">
+      <CardContent className="min-w-0">
+        <div className="min-w-0 space-y-3">
           {activities.map((activity) => {
             const Icon = getActivityIcon(activity.type);
             const iconColor = getActivityColor(activity.type);
@@ -135,16 +135,16 @@ export function ActivityFeed({ briefs, limit = 10 }) {
                 key={activity.id}
                 to="/briefs/$briefId/brief"
                 params={{ briefId: activity.briefId }}
-                className="group flex items-start gap-3 rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:border-white/10 hover:bg-white/[0.04]"
+                className="group flex min-w-0 max-w-full items-start gap-3 overflow-hidden rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:border-white/10 hover:bg-white/[0.04]"
               >
-                <div className={`mt-0.5 rounded-lg bg-white/5 p-2 ${iconColor}`}>
+                <div className={`mt-0.5 shrink-0 rounded-lg bg-white/5 p-2 ${iconColor}`}>
                   <Icon className="h-3.5 w-3.5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground group-hover:text-primary">
+                  <p className="truncate text-sm font-medium text-foreground group-hover:text-primary">
                     {activity.briefTitle}
                   </p>
-                  <p className="text-xs text-muted-foreground">{activity.message}</p>
+                  <p className="break-words text-xs text-muted-foreground">{activity.message}</p>
                   {activity.projectType && (
                     <Badge variant="secondary" className="mt-1 text-[10px]">
                       {activity.projectType}

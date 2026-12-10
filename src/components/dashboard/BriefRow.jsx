@@ -48,10 +48,10 @@ export default function BriefRow({ brief, onUpdate, index = 0 }) {
     <Link
       to="/briefs/$briefId"
       params={{ briefId: brief.id }}
-      className="glass glass-hover group flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-4 animate-fade-up"
+      className="glass glass-hover group flex w-full min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-2xl p-4 animate-fade-up"
       style={{ animationDelay: `${index * 50}ms` }}
     >
-      <div className="min-w-0 flex-1 basis-56">
+      <div className="min-w-0 max-w-full flex-1 basis-48 sm:basis-56">
         <div className="flex items-baseline gap-2">
           <span className="font-heading text-[13.5px] font-medium">{projectTypeLabel(brief.project_type)}</span>
           <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/25">
