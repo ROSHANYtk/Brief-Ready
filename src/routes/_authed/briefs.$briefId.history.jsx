@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, FileText, Loader2, Quote } from "lucide-react";
+import { Clock, Edit3, FileText, Loader2, Quote } from "lucide-react";
+import { toast } from "sonner";
 import { useBrief } from "@/lib/briefContext";
-import { listAuditEvents, listBriefVersions, listClarificationResolutions } from "@/lib/briefStore";
+import { correctDecision, listAuditEvents, listBriefVersions, listClarificationResolutions } from "@/lib/briefStore";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/briefs/$briefId/history")({
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_authed/briefs/$briefId/history")({
 
 const EVENT_LABELS = {
   requirement_updated: "Requirement updated",
+  decision_corrected: "Decision corrected",
   edge_approved: "Dependency edge reviewed",
   version_saved: "Client request version saved",
   clarification_answered: "Clarification answered",
@@ -23,18 +25,23 @@ const EVENT_LABELS = {
 const FILTERS = [
   { id: "all", label: "All" },
   { id: "requirement_updated", label: "Requirements" },
+  { id: "decision_corrected", label: "Corrections" },
   { id: "clarification_answered", label: "Clarifications" },
   { id: "version_saved", label: "Versions" },
   { id: "brief_approved", label: "Approvals" },
 ];
 
 function HistoryPage() {
-  const { brief } = useBrief();
+  const { brief, updateBrief } = useBrief();
   const [events, setEvents] = useState([]);
   const [versions, setVersions] = useState([]);
   const [resolutions, setResolutions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  const [correctingEventId, setCorrectingEventId] = useState(null);
+  const [correctionStatus, setCorrectionStatus] = useState("needs_review");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [submittingCorrection, setSubmittingCorrection] = useState(false);
 
   useEffect(() => {
     if (!brief?.id) return;
@@ -148,6 +155,92 @@ function HistoryPage() {
                       <Quote className="h-3 w-3 shrink-0 text-primary/70" /> “{evt.evidence_ref.quote}”
                     </p>
                   )}
+
+                  {evt.target_id &&
+                    ["requirement_updated", "clarification_answered", "decision_corrected"].includes(evt.event_type) &&
+                    (brief?.requirements ?? []).some((r) => r.id === evt.target_id) && (
+                      <div className="mt-2.5 border-t border-white/[0.06] pt-2">
+                        {correctingEventId === evt.id ? (
+                          <div className="space-y-2 rounded-xl border border-primary/25 bg-primary/[0.04] p-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                aria-label="Corrected status"
+                                value={correctionStatus}
+                                onChange={(e) => setCorrectionStatus(e.target.value)}
+                                className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-[10.5px] text-foreground"
+                              >
+                                <option value="confirmed">Confirmed</option>
+                                <option value="unclear">Unclear</option>
+                                <option value="missing">Missing</option>
+                                <option value="needs_review">Needs Review</option>
+                              </select>
+                              <input
+                                value={correctionReason}
+                                onChange={(e) => setCorrectionReason(e.target.value)}
+                                placeholder="Reason for decision correction (audit record preserved)..."
+                                className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 text-[11.5px] text-foreground placeholder:text-white/30 focus:border-primary/50 focus:outline-none"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={submittingCorrection || !correctionReason.trim()}
+                                onClick={async () => {
+                                  setSubmittingCorrection(true);
+                                  try {
+                                    const res = await correctDecision({
+                                      briefId: brief.id,
+                                      requirementId: evt.target_id,
+                                      newStatus: correctionStatus,
+                                      reason: correctionReason.trim(),
+                                    });
+                                    if (res?.brief) {
+                                      updateBrief({
+                                        requirements: res.brief.requirements,
+                                        risk: res.brief.risk,
+                                      });
+                                    }
+                                    if (res?.event) {
+                                      setEvents((prev) => [res.event, ...prev]);
+                                    }
+                                    setCorrectingEventId(null);
+                                    setCorrectionReason("");
+                                    toast.success("Decision corrected (prior audit record preserved)");
+                                  } catch (err) {
+                                    toast.error(err?.message || "Could not record correction");
+                                  } finally {
+                                    setSubmittingCorrection(false);
+                                  }
+                                }}
+                                className="rounded-full bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-40"
+                              >
+                                {submittingCorrection ? "Saving…" : "Record correction"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCorrectingEventId(null)}
+                                className="text-[11px] text-white/45 hover:text-foreground"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const current = (brief?.requirements ?? []).find((r) => r.id === evt.target_id);
+                              setCorrectionStatus(current?.status || "needs_review");
+                              setCorrectionReason("");
+                              setCorrectingEventId(evt.id);
+                            }}
+                            className="inline-flex items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/45 hover:text-primary"
+                          >
+                            <Edit3 className="h-3 w-3" /> Correct decision
+                          </button>
+                        )}
+                      </div>
+                    )}
                 </li>
               ))}
             </ol>

@@ -129,6 +129,16 @@ function wrapD1(d1) {
       const res = await d1.prepare(sql).bind(...params).run();
       return { changes: res?.meta?.changes ?? 0 };
     },
+    async batch(statements) {
+      if (typeof d1.batch === "function") {
+        const prepared = statements.map((s) => d1.prepare(s.sql).bind(...(s.params ?? [])));
+        return d1.batch(prepared);
+      }
+      for (const s of statements) {
+        await d1.prepare(s.sql).bind(...(s.params ?? [])).run();
+      }
+      return [];
+    },
   };
 }
 
@@ -144,6 +154,23 @@ function wrapSqlite(db) {
     async run(sql, ...params) {
       const res = db.prepare(sql).run(...params);
       return { changes: res?.changes ?? 0 };
+    },
+    async batch(statements) {
+      db.exec("BEGIN IMMEDIATE;");
+      try {
+        for (const s of statements) {
+          db.prepare(s.sql).run(...(s.params ?? []));
+        }
+        db.exec("COMMIT;");
+      } catch (err) {
+        try {
+          db.exec("ROLLBACK;");
+        } catch {
+          /* ignore rollback error */
+        }
+        throw err;
+      }
+      return [];
     },
   };
 }
@@ -739,4 +766,272 @@ export async function createAuditEvent(userId, briefId, data) {
     userId,
   );
   return hydrateAuditEvent(row);
+}
+
+const briefVersionLocks = new Map();
+
+async function withBriefLock(key, fn) {
+  const prev = briefVersionLocks.get(key) ?? Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  briefVersionLocks.set(key, prev.then(() => current));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (briefVersionLocks.get(key) === current) {
+      briefVersionLocks.delete(key);
+    }
+  }
+}
+
+export async function saveBriefVersionAtomic(userId, briefId, { versionData, briefPatch, auditData }) {
+  assertUserId(userId);
+  return withBriefLock(`${userId}:${briefId}`, async () => {
+    const brief = await getUserBrief(userId, briefId);
+    if (!brief) return null;
+    await ensureInitialBriefVersion(userId, brief);
+
+    const db = await getDb();
+    const latest = await db.first(
+      "SELECT * FROM brief_versions WHERE brief_id = ? AND created_by_id = ? ORDER BY version_number DESC LIMIT 1",
+      briefId,
+      userId,
+    );
+    if (latest && String(latest.client_message ?? "").trim() === String(versionData.client_message ?? "").trim()) {
+      return { version: hydrateBriefVersion(latest), brief, duplicate: true };
+    }
+
+    const nextVersion = (Number(latest?.version_number) || 1) + 1;
+    const verId = newId("ver");
+    const evtId = newId("evt");
+    const now = new Date().toISOString();
+
+    await db.batch([
+      {
+        sql: `INSERT INTO brief_versions (
+          id, brief_id, created_by_id, version_number, client_message, summary,
+          requirements_json, risk_json, diff_summary_json, source_mode, created_date
+        ) VALUES (
+          ?, ?, ?,
+          COALESCE((SELECT MAX(version_number) FROM brief_versions WHERE brief_id = ? AND created_by_id = ?), 0) + 1,
+          ?, ?, ?, ?, ?, ?, ?
+        )`,
+        params: [
+          verId,
+          briefId,
+          userId,
+          briefId,
+          userId,
+          versionData.client_message,
+          versionData.summary ?? "",
+          JSON.stringify(versionData.requirements ?? []),
+          JSON.stringify(versionData.risk ?? {}),
+          JSON.stringify(versionData.diff_summary ?? {}),
+          versionData.source_mode ?? "deterministic",
+          now,
+        ],
+      },
+      {
+        sql: `UPDATE briefs SET
+          client_message = ?, summary = ?, status = ?, requirements_json = ?, risk_json = ?, approved_dependency_edges_json = ?, updated_date = ?
+          WHERE id = ? AND created_by_id = ?`,
+        params: [
+          briefPatch.client_message ?? brief.client_message,
+          briefPatch.summary ?? brief.summary,
+          briefPatch.status ?? brief.status,
+          JSON.stringify(briefPatch.requirements ?? brief.requirements ?? []),
+          JSON.stringify(briefPatch.risk ?? brief.risk ?? {}),
+          JSON.stringify(briefPatch.approved_dependency_edges ?? brief.approved_dependency_edges ?? []),
+          now,
+          briefId,
+          userId,
+        ],
+      },
+      {
+        sql: `INSERT INTO audit_events (
+          id, brief_id, created_by_id, actor_type, event_type, target_type, target_id,
+          previous_value_json, new_value_json, evidence_ref_json, reason, created_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [
+          evtId,
+          briefId,
+          userId,
+          auditData?.actor_type ?? "human",
+          auditData?.event_type ?? "version_saved",
+          "brief_version",
+          verId,
+          JSON.stringify(auditData?.previous_value ?? null),
+          JSON.stringify({ ...(auditData?.new_value ?? {}), versionNumber: nextVersion }),
+          JSON.stringify(auditData?.evidence_ref ?? null),
+          auditData?.reason ?? `Saved client request v${nextVersion}.`,
+          now,
+        ],
+      },
+    ]);
+
+    const versionRow = await db.first("SELECT * FROM brief_versions WHERE id = ? AND created_by_id = ?", verId, userId);
+    const updatedBrief = await getUserBrief(userId, briefId);
+    return { version: hydrateBriefVersion(versionRow), brief: updatedBrief, duplicate: false };
+  });
+}
+
+export async function recordClarificationAnswerAtomic(userId, briefId, { resolutionData, briefPatch, auditData }) {
+  assertUserId(userId);
+  const brief = await getUserBrief(userId, briefId);
+  if (!brief) return null;
+
+  const db = await getDb();
+  const latestRes = await db.first(
+    "SELECT * FROM clarification_resolutions WHERE brief_id = ? AND created_by_id = ? AND question_id = ? ORDER BY created_date DESC LIMIT 1",
+    briefId,
+    userId,
+    resolutionData.question_id,
+  );
+  if (
+    latestRes &&
+    String(latestRes.client_answer ?? "").trim() === String(resolutionData.client_answer ?? "").trim()
+  ) {
+    return { resolution: hydrateResolution(latestRes), brief, duplicate: true };
+  }
+
+  const resId = newId("res");
+  const evtId = newId("evt");
+  const now = new Date().toISOString();
+
+  await db.batch([
+    {
+      sql: `UPDATE briefs SET
+        requirements_json = ?, questions_json = ?, risk_json = ?, updated_date = ?
+        WHERE id = ? AND created_by_id = ?`,
+      params: [
+        JSON.stringify(briefPatch.requirements ?? brief.requirements ?? []),
+        JSON.stringify(briefPatch.questions ?? brief.questions ?? []),
+        JSON.stringify(briefPatch.risk ?? brief.risk ?? {}),
+        now,
+        briefId,
+        userId,
+      ],
+    },
+    {
+      sql: `INSERT INTO clarification_resolutions (
+        id, brief_id, created_by_id, question_id, question_text, client_answer,
+        affected_requirement_ids_json, reassessment_json, created_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        resId,
+        briefId,
+        userId,
+        resolutionData.question_id,
+        resolutionData.question_text,
+        resolutionData.client_answer,
+        JSON.stringify(resolutionData.affected_requirement_ids ?? []),
+        JSON.stringify(resolutionData.reassessment ?? []),
+        now,
+      ],
+    },
+    {
+      sql: `INSERT INTO audit_events (
+        id, brief_id, created_by_id, actor_type, event_type, target_type, target_id,
+        previous_value_json, new_value_json, evidence_ref_json, reason, created_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        evtId,
+        briefId,
+        userId,
+        auditData?.actor_type ?? "human",
+        auditData?.event_type ?? "clarification_answered",
+        "question",
+        resolutionData.question_id,
+        JSON.stringify(auditData?.previous_value ?? null),
+        JSON.stringify(auditData?.new_value ?? null),
+        JSON.stringify(auditData?.evidence_ref ?? null),
+        auditData?.reason ?? "",
+        now,
+      ],
+    },
+  ]);
+
+  const resRow = await db.first(
+    "SELECT * FROM clarification_resolutions WHERE id = ? AND created_by_id = ?",
+    resId,
+    userId,
+  );
+  const updatedBrief = await getUserBrief(userId, briefId);
+  return { resolution: hydrateResolution(resRow), brief: updatedBrief, duplicate: false };
+}
+
+export async function correctDecisionAtomic(userId, briefId, { requirementId, newStatus, reason, evidenceQuote = "", nextRisk = null }) {
+  assertUserId(userId);
+  const brief = await getUserBrief(userId, briefId);
+  if (!brief) return null;
+
+  const target = (brief.requirements ?? []).find((r) => r.id === requirementId);
+  if (!target) return null;
+
+  const previousStatus = target.status;
+  const nextRequirements = (brief.requirements ?? []).map((r) => {
+    if (r.id !== requirementId) return r;
+    const updated = {
+      ...r,
+      status: newStatus,
+      verification: {
+        ...(r.verification ?? {}),
+        supported: newStatus === "confirmed",
+        support_level: newStatus === "confirmed" ? "strong" : "partial",
+        note: `Decision corrected by human reviewer (${previousStatus} -> ${newStatus}): ${reason}`,
+      },
+    };
+    if (newStatus !== "needs_review") {
+      delete updated.contradictsIds;
+    }
+    if (evidenceQuote) {
+      updated.evidence = [...(r.evidence ?? []), { quote: evidenceQuote, verified: true }];
+    }
+    return updated;
+  });
+
+  const db = await getDb();
+  const evtId = newId("evt");
+  const now = new Date().toISOString();
+
+  await db.batch([
+    {
+      sql: `UPDATE briefs SET requirements_json = ?, risk_json = ?, updated_date = ? WHERE id = ? AND created_by_id = ?`,
+      params: [
+        JSON.stringify(nextRequirements),
+        JSON.stringify(nextRisk ?? brief.risk ?? {}),
+        now,
+        briefId,
+        userId,
+      ],
+    },
+    {
+      sql: `INSERT INTO audit_events (
+        id, brief_id, created_by_id, actor_type, event_type, target_type, target_id,
+        previous_value_json, new_value_json, evidence_ref_json, reason, created_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        evtId,
+        briefId,
+        userId,
+        "human",
+        "decision_corrected",
+        "requirement",
+        requirementId,
+        JSON.stringify({ status: previousStatus, title: target.title }),
+        JSON.stringify({ status: newStatus, title: target.title }),
+        JSON.stringify(evidenceQuote ? { quote: evidenceQuote } : target.evidence?.[0] ?? null),
+        reason,
+        now,
+      ],
+    },
+  ]);
+
+  const updatedBrief = await getUserBrief(userId, briefId);
+  const evtRow = await db.first("SELECT * FROM audit_events WHERE id = ? AND created_by_id = ?", evtId, userId);
+  return { brief: updatedBrief, event: hydrateAuditEvent(evtRow) };
 }

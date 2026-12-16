@@ -1,9 +1,13 @@
+import { analyzeRequirementImpact } from "./impactAnalysis.js";
+
 /**
  * Clarification Resolution Intelligence
  *
  * Associates client answers with relevant requirements, preserves the original
- * question and client response, evaluates deterministic evidence sufficiency,
- * and updates requirement classifications ONLY when sufficient evidence exists.
+ * question and client response, evaluates deterministic evidence sufficiency
+ * and contradiction against confirmed requirements, distinguishes all 5 outcomes
+ * (confirmed, still_unclear, contradictory, insufficient_evidence, needs_review),
+ * and connects clarification decisions with Requirement Impact Intelligence.
  */
 
 const UNDECIDED_PATTERNS =
@@ -13,7 +17,7 @@ const VAGUE_PATTERNS =
   /\b(soon|asap|urgently|next week|eventually|flexible|modern|premium|professional|fast|user-friendly|amazing|nice|good|reasonable)\b/i;
 
 const CONCRETE_EVIDENCE_PATTERNS =
-  /(\d|[$€£₹]\s*\d|\b\d{4}-\d{2}-\d{2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b|\b(weeks?|months?|days?|pages?|roles?|users?|stripe|shopify|razorpay|oauth|sso|postgres|mysql|react|ios|android|figma|csv|pdf)\b)/i;
+  /(\d|[$€£₹]\s*\d|\b\d{4}-\d{2}-\d{2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b|\b\d+\s+(weeks?|months?|days?|pages?|roles?|users?)\b|\b(stripe|shopify|razorpay|oauth|sso|postgres|mysql|react|ios|android|figma|csv|pdf)\b)/i;
 
 export function findAffectedRequirementsForQuestion(question, requirements = []) {
   const reqs = Array.isArray(requirements) ? requirements : [];
@@ -54,11 +58,40 @@ export function findAffectedRequirementsForQuestion(question, requirements = [])
   return reqs.filter((r) => r.status !== "confirmed").slice(0, 1);
 }
 
+function extractNumbers(text) {
+  return (String(text ?? "").match(/[$€£₹]?\d[\d,.]*[kKmM]?/g) ?? []).map((n) => n.toLowerCase().replace(/,/g, ""));
+}
+
+function detectAnswerContradiction(answer, targetReq, allRequirements = []) {
+  const ansNums = extractNumbers(answer);
+  const confirmedPool = allRequirements.filter(
+    (r) => r.status === "confirmed" && (r.id === targetReq?.id || r.category === targetReq?.category),
+  );
+
+  for (const conf of confirmedPool) {
+    const confText = `${conf.title ?? ""} ${conf.detail ?? ""} ${(conf.evidence ?? []).map((e) => e.quote).join(" ")}`;
+    const confNums = extractNumbers(confText);
+    if (ansNums.length > 0 && confNums.length > 0) {
+      const hasConflict = ansNums.some((n) => !confNums.includes(n));
+      if (hasConflict) {
+        return {
+          contradictory: true,
+          conflictingId: conf.id,
+          conflictingTitle: conf.title,
+          reason: `Client answer (${ansNums.join(", ")}) conflicts with previously confirmed "${conf.title}" (${confNums.join(", ")}).`,
+        };
+      }
+    }
+  }
+  return { contradictory: false, conflictingId: null, conflictingTitle: null, reason: "" };
+}
+
 export function evaluateAnswerSufficiency(answer) {
   const text = String(answer ?? "").trim();
   if (text.length < 3) {
     return {
       sufficient: false,
+      outcome: "insufficient_evidence",
       recommendedStatus: "unclear",
       reason: "Client answer is too short to verify requirement specifications.",
     };
@@ -67,6 +100,7 @@ export function evaluateAnswerSufficiency(answer) {
   if (UNDECIDED_PATTERNS.test(text) && !CONCRETE_EVIDENCE_PATTERNS.test(text)) {
     return {
       sufficient: false,
+      outcome: "insufficient_evidence",
       recommendedStatus: "missing",
       reason: "Client indicated this decision is still undecided.",
     };
@@ -76,6 +110,7 @@ export function evaluateAnswerSufficiency(answer) {
   if (VAGUE_PATTERNS.test(text) && !CONCRETE_EVIDENCE_PATTERNS.test(text)) {
     return {
       sufficient: false,
+      outcome: "still_unclear",
       recommendedStatus: "unclear",
       reason: "Client answer remains subjective or lacks a measurable specification/deadline.",
     };
@@ -84,6 +119,7 @@ export function evaluateAnswerSufficiency(answer) {
   if (!hasConcrete) {
     return {
       sufficient: false,
+      outcome: "insufficient_evidence",
       recommendedStatus: "unclear",
       reason: "Client answer lacks specific measurable details to confirm the requirement.",
     };
@@ -91,12 +127,18 @@ export function evaluateAnswerSufficiency(answer) {
 
   return {
     sufficient: true,
+    outcome: "confirmed",
     recommendedStatus: "confirmed",
     reason: "Client provided concrete clarification evidence supporting confirmation.",
   };
 }
 
-export function assessClarificationAnswer({ question, answer, requirements = [] }) {
+export function assessClarificationAnswer({
+  question,
+  answer,
+  requirements = [],
+  approvedEdgeKeys = [],
+}) {
   const cleanAnswer = String(answer ?? "").trim();
   const reqs = Array.isArray(requirements) ? requirements : [];
   const affected = findAffectedRequirementsForQuestion(question, reqs);
@@ -109,15 +151,22 @@ export function assessClarificationAnswer({ question, answer, requirements = [] 
 
     const previousStatus = req.status;
     const hasUnresolvedContradiction = Array.isArray(req.contradictsIds) && req.contradictsIds.length > 0;
+    const answerContradiction = detectAnswerContradiction(cleanAnswer, req, reqs);
 
     let nextStatus = evaluation.recommendedStatus;
+    let outcome = evaluation.outcome;
     let note = evaluation.reason;
 
-    if (hasUnresolvedContradiction) {
+    if (hasUnresolvedContradiction || answerContradiction.contradictory) {
       nextStatus = "needs_review";
-      note = "Clarification answer recorded, but an active contradiction requires human review before confirmation.";
+      outcome = "contradictory";
+      note = answerContradiction.contradictory
+        ? answerContradiction.reason
+        : "Clarification answer recorded, but an active contradiction requires human review before confirmation.";
     } else if (!evaluation.sufficient && previousStatus === "confirmed") {
-      nextStatus = "unclear";
+      nextStatus = "needs_review";
+      outcome = "needs_review";
+      note = "Previously confirmed requirement received an insufficient/unclear answer; flagged for human review.";
     }
 
     const answerQuote = {
@@ -125,40 +174,67 @@ export function assessClarificationAnswer({ question, answer, requirements = [] 
       verified: true,
     };
     const nextEvidence = [...(req.evidence ?? []), answerQuote];
+    const nextContradicts = answerContradiction.conflictingId
+      ? [...new Set([...(req.contradictsIds ?? []), answerContradiction.conflictingId])]
+      : req.contradictsIds;
 
     reassessments.push({
       requirementId: req.id,
       title: req.title,
       previousStatus,
       newStatus: nextStatus,
-      sufficient: evaluation.sufficient && !hasUnresolvedContradiction,
+      outcome,
+      sufficient: evaluation.sufficient && outcome === "confirmed",
       note,
     });
 
     return {
       ...req,
       status: nextStatus,
-      detail: evaluation.sufficient ? `${req.detail} Clarification: ${cleanAnswer}` : req.detail,
+      ...(nextContradicts ? { contradictsIds: nextContradicts } : {}),
+      detail: outcome === "confirmed" ? `${req.detail} Clarification: ${cleanAnswer}` : req.detail,
       evidence: nextEvidence,
       verification: {
-        supported: evaluation.sufficient && !hasUnresolvedContradiction,
-        support_level: evaluation.sufficient && !hasUnresolvedContradiction ? "strong" : "partial",
+        supported: outcome === "confirmed",
+        support_level: outcome === "confirmed" ? "strong" : "partial",
         note,
       },
     };
   });
 
+  // Connect clarification decision with Requirement Impact Intelligence
+  const impactReports = [];
+  for (const r of reassessments) {
+    if (r.previousStatus !== r.newStatus || r.outcome === "contradictory") {
+      const prevReq = reqs.find((x) => x.id === r.requirementId);
+      const nextReq = updatedRequirements.find((x) => x.id === r.requirementId);
+      const impact = analyzeRequirementImpact({
+        requirements: updatedRequirements,
+        changedId: r.requirementId,
+        previousReq: prevReq,
+        nextReq,
+        approvedEdgeKeys,
+      });
+      if (impact.hasImpact) impactReports.push(impact);
+    }
+  }
+
   const confirmedCount = reassessments.filter((r) => r.newStatus === "confirmed").length;
+  const hasContradiction = reassessments.some((r) => r.outcome === "contradictory");
   return {
     affectedIds: [...affectedSet],
     reassessments,
     updatedRequirements,
-    sufficient: evaluation.sufficient,
+    impactReports,
+    sufficient: evaluation.sufficient && !hasContradiction,
+    outcome: hasContradiction ? "contradictory" : evaluation.outcome,
     summary:
       reassessments.length === 0
         ? "No matching requirements were linked to this question."
-        : confirmedCount > 0
-          ? `Confirmed ${confirmedCount} of ${reassessments.length} linked requirement(s) with client answer evidence.`
-          : `Recorded client answer for ${reassessments.length} requirement(s); insufficient specificity to confirm.`,
+        : hasContradiction
+          ? `Contradictory client answer detected for ${reassessments.length} requirement(s); flagged Needs Review.`
+          : confirmedCount > 0
+            ? `Confirmed ${confirmedCount} of ${reassessments.length} linked requirement(s) with client answer evidence.`
+            : `Recorded client answer (${evaluation.outcome}) for ${reassessments.length} requirement(s); insufficient specificity to confirm.`,
   };
 }

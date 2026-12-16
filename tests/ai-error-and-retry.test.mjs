@@ -296,6 +296,29 @@ test("Gemini primary provider: handles Gemini structured JSON, rate limits, quot
       (err) => err.message === geminiMsgs.INVALID_KEY && err.retryable === false,
     );
     assert.equal(keyCalls, 1);
+
+    // 503 high demand on primary gemini-3.5-flash-lite -> rotates to gemini-3.1-flash-lite on attempt 2
+    const seenUrls = [];
+    const rotated = await callGeminiWithSchema({
+      ...baseArgs,
+      sleepImpl: async () => {},
+      fetchImpl: async (url) => {
+        seenUrls.push(String(url));
+        if (seenUrls.length === 1) {
+          return new Response(
+            JSON.stringify({ error: { code: 503, status: "UNAVAILABLE", message: "High demand" } }),
+            { status: 503 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ status: "recovered" }) }] } }] }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.deepEqual(rotated, { status: "recovered" });
+    assert.equal(seenUrls[0].includes("gemini-3.5-flash-lite"), true);
+    assert.equal(seenUrls[1].includes("gemini-3.1-flash-lite"), true);
   } finally {
     if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prevKey;

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Link } from "@tanstack/react-router";
 import "./rising-tile.css";
 
 const SPECS = [
@@ -87,9 +88,9 @@ export default function RisingTileHero() {
             <span className="l1 font-pricedown">Vague in.</span>
             <span className="l2">Verified out.</span>
           </h1>
-          <a className="hero-block cta" href="#intake">
+          <Link className="hero-block cta" to="/analyze">
             <span className="cta-text">Analyze a brief</span>
-          </a>
+          </Link>
         </div>
       </div>
     </section>

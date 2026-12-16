@@ -143,21 +143,52 @@ export default function QuestionList({ items = [], onChange, resolutions = [], o
 
                 {resolutions
                   .filter((res) => res.question_id === item.id)
-                  .map((res) => (
-                    <div key={res.id} className="mt-2 rounded-xl border border-success/20 bg-success/[0.04] px-2.5 py-2 text-[11px]">
-                      <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-success">Client answer recorded</p>
-                      <p className="mt-0.5 text-foreground/85">“{res.client_answer}”</p>
-                      {res.reassessment?.length > 0 && (
-                        <ul className="mt-1 space-y-0.5 text-[10.5px] text-muted-foreground">
-                          {res.reassessment.map((r, idx) => (
-                            <li key={idx}>
-                              {r.title}: <span className="font-mono uppercase">{r.previousStatus} → {r.newStatus}</span> ({r.note})
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  ))}
+                  .map((res) => {
+                    const outcomes = (res.reassessment ?? []).map((r) => r.outcome).filter(Boolean);
+                    const hasContradiction = outcomes.includes("contradictory");
+                    const hasConfirmed = outcomes.includes("confirmed");
+                    const boxStyle = hasContradiction
+                      ? "border-danger/30 bg-danger/[0.05]"
+                      : hasConfirmed
+                        ? "border-success/20 bg-success/[0.04]"
+                        : "border-warn/25 bg-warn/[0.04]";
+                    const labelStyle = hasContradiction
+                      ? "text-danger"
+                      : hasConfirmed
+                        ? "text-success"
+                        : "text-warn";
+                    return (
+                      <div key={res.id} className={`mt-2 rounded-xl border px-2.5 py-2 text-[11px] ${boxStyle}`}>
+                        <p className={`font-mono text-[9px] uppercase tracking-[0.1em] ${labelStyle}`}>
+                          Client answer recorded
+                        </p>
+                        <p className="mt-0.5 text-foreground/85">“{res.client_answer}”</p>
+                        {res.reassessment?.length > 0 && (
+                          <ul className="mt-1.5 space-y-1 text-[10.5px] text-muted-foreground">
+                            {res.reassessment.map((r, idx) => {
+                              const outcome = r.outcome ?? r.newStatus ?? "needs_review";
+                              const outcomeClass =
+                                outcome === "confirmed"
+                                  ? "border-success/35 bg-success/10 text-success"
+                                  : outcome === "contradictory"
+                                    ? "border-danger/35 bg-danger/10 text-danger"
+                                    : "border-warn/35 bg-warn/10 text-warn";
+                              return (
+                                <li key={idx} className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.08em] ${outcomeClass}`}>
+                                    {outcome.replace(/_/g, " ")}
+                                  </span>
+                                  <span className="font-medium text-foreground/85">{r.title}:</span>
+                                  <span className="font-mono uppercase">{r.previousStatus} → {r.newStatus}</span>
+                                  <span>({r.note})</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
               <button
                 type="button"

@@ -216,18 +216,6 @@ export default function AppShell({ eyebrow, title, description, actions, childre
   const { user, logout } = useAuth();
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
-  const handleAnalyzeBrief = (e) => {
-    e.preventDefault();
-    if (pathname === "/") {
-      const intakeForm = document.querySelector("#intake-form");
-      if (intakeForm) {
-        intakeForm.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    } else {
-      window.location.href = "/#intake-form";
-    }
-  };
-
   useEffect(() => {
     function handleKeyDown(e) {
       const target = e.target;
@@ -399,16 +387,15 @@ export default function AppShell({ eyebrow, title, description, actions, childre
           <LiquidNav pathname={pathname} />
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAnalyzeBrief}
+            <Link
+              to="/analyze"
               className="group hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-[13px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:inline-flex"
             >
               Analyze a brief
               <span className="text-[11px] text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary">
                 →
               </span>
-            </button>
+            </Link>
 
             {user && (
               <button

@@ -86,6 +86,9 @@ function inferCategory(clause) {
   if (/(budget|cost|price|\$|€|£|₹|usd|eur|inr|fee|retainer)/.test(s)) return "budget";
   if (/(week|month|day|deadline|timeline|launch|date|q[1-4]|asap)/.test(s)) return "timeline";
   if (/(user|customer|audience|b2b|b2c|team|founder|enterprise|admin|role)/.test(s)) return "audience";
+  if (/\b(\d+-page|pages?|homepage|catalog|website)\b/.test(s) && !/\b(api|database|postgres|mysql|oauth|sso)\b/.test(s)) {
+    return "scope";
+  }
   if (/(api|postgres|database|auth|login|stripe|export|csv|sso|integration|mobile|ios|android)/.test(s)) return "technical";
   if (/(design|ui|ux|brand|logo|theme|dark|layout|mobile-friendly)/.test(s)) return "design";
   if (/(copy|content|blog|text|images|video)/.test(s)) return "content";

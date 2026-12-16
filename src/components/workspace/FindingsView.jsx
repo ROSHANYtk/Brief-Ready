@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Lightbulb, Loader2, Plus, ShieldAlert, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +16,8 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
   const [selected, setSelected] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [generating, setGenerating] = useState(false);
+  const generatingRef = useRef(false);
+  const [generationError, setGenerationError] = useState(null);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [impactReport, setImpactReport] = useState(null);
 
@@ -57,6 +59,8 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
         previousReq,
         nextReq,
         approvedEdgeKeys,
+        deliverables: brief.deliverables ?? [],
+        briefDoc: brief.brief ?? null,
       });
       setImpactReport(impact.hasImpact ? impact : null);
 
@@ -136,8 +140,10 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
   }
 
   async function handleGenerate() {
-    if (generating || !canGenerate) return;
+    if (generatingRef.current || generating || !canGenerate) return;
+    generatingRef.current = true;
     setGenerating(true);
+    setGenerationError(null);
     try {
       const result = await generateProjectBrief({
         data: {
@@ -152,19 +158,28 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
           })),
         },
       });
-      const persist = saveBriefNow ?? ((patch) => Promise.resolve(updateBrief(patch)));
-      await persist({
+      if (!result?.brief) {
+        throw new Error("Brief generation returned an empty document. Please try again.");
+      }
+      const patch = {
         brief: result.brief,
-        deliverables: result.deliverables,
-        questions: result.questions,
+        deliverables: result.deliverables ?? [],
+        questions: result.questions ?? [],
         status: "review",
         approved_at: new Date().toISOString(),
-      });
+      };
+      const saved = saveBriefNow ? await saveBriefNow(patch) : await Promise.resolve(updateBrief(patch));
+      if (saveBriefNow && !saved?.brief) {
+        throw new Error("Generated brief could not be saved. Please try again.");
+      }
       toast.success("Project brief generated");
-      navigate({ to: "/briefs/$briefId/brief", params: { briefId } });
+      await navigate({ to: "/briefs/$briefId/brief", params: { briefId } });
     } catch (err) {
-      toast.error(err?.message || "Could not generate the brief");
+      const msg = err?.message || "Could not generate the brief";
+      setGenerationError(msg);
+      toast.error(msg);
     } finally {
+      generatingRef.current = false;
       setGenerating(false);
     }
   }
@@ -197,6 +212,23 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
           )}
         </button>
       </div>
+
+      {generationError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-danger/35 bg-danger/10 px-4 py-3 text-[12.5px] text-danger"
+        >
+          <span>{generationError}</span>
+          <button
+            type="button"
+            onClick={() => setGenerationError(null)}
+            className="text-danger/70 hover:text-danger"
+            aria-label="Dismiss generation error"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <div className="glass-soft flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em]">
@@ -280,6 +312,15 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
                           {hit.impactKind} (depth {hit.depth}) · {hit.severity} severity
                         </span>
                         <p className="text-[10.5px] text-muted-foreground">{hit.pathTitles.join(" → ")}</p>
+                        {hit.pathEdges?.length > 0 && (
+                          <p className="mt-0.5 font-mono text-[9.5px] text-white/45">
+                            Trace:{" "}
+                            {hit.pathEdges
+                              .map((e) => `${e.fromTitle} → ${e.toTitle} [${e.basis === "explicit" ? "explicit" : e.approved ? "approved" : "inferred"}]`)
+                              .join(" ; ")}
+                          </p>
+                        )}
+                        {hit.reason && <p className="mt-0.5 text-[10.5px] text-white/55">{hit.reason}</p>}
                       </div>
                       {hit.requiresHumanReview && (
                         <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[9px] uppercase text-primary">
@@ -288,6 +329,22 @@ export default function FindingsView({ brief, updateBrief, saveBriefNow, briefId
                       )}
                     </div>
                   ))}
+                  {impactReport.affectedBriefSections?.length > 0 && (
+                    <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground">
+                      <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-foreground/80">
+                        Brief sections to review:
+                      </span>{" "}
+                      {impactReport.affectedBriefSections.map((s) => s.section).join(", ")}
+                    </div>
+                  )}
+                  {impactReport.affectedDeliverables?.length > 0 && (
+                    <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-muted-foreground">
+                      <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-foreground/80">
+                        Checklist deliverables affected:
+                      </span>{" "}
+                      {impactReport.affectedDeliverables.map((d) => d.title).join(", ")}
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={handleFlagImpactedForReview}

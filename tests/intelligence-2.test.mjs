@@ -7,10 +7,11 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 
 import { analyzeRequirementImpact, applyImpactReviewFlags } from "../src/lib/dsa/impactAnalysis.js";
-import { buildFollowUpVersion, compareBriefVersions } from "../src/lib/dsa/versionIntelligence.js";
+import { buildFollowUpVersion, compareBriefVersions, inheritDependenciesAcrossVersions } from "../src/lib/dsa/versionIntelligence.js";
 import { assessClarificationAnswer } from "../src/lib/dsa/clarificationResolution.js";
 import * as dbServer from "../src/lib/db.server.js";
 const {
+  correctDecisionAtomic,
   createAuditEvent,
   createBriefVersion,
   createClarificationResolution,
@@ -19,7 +20,9 @@ const {
   listAuditEvents,
   listBriefVersions,
   listClarificationResolutions,
+  recordClarificationAnswerAtomic,
   resetDbForTests,
+  saveBriefVersionAtomic,
   setD1DatabaseForTests,
 } = dbServer;
 import { registerAccount } from "../src/lib/auth.server.js";
@@ -381,4 +384,297 @@ test("Edge cases: cyclic dependencies in Impact Intelligence, malformed clarific
   assert.equal(cmp23.baseVersionNumber, 2);
   assert.equal(cmp23.targetVersionNumber, 3);
   assert.equal(cmp23.summary.hasDrift, true);
+});
+
+test("Round 3 Impact Intelligence: identifies affected brief sections, checklist deliverables, and importance-weighted severity", () => {
+  const requirements = [
+    { id: "r_budget", title: "Project budget", detail: "$20,000 fixed", category: "budget", status: "confirmed" },
+    { id: "r_pay", title: "Stripe checkout", detail: "Depends on r_budget", category: "technical", status: "confirmed" },
+  ];
+  const deliverables = [
+    { id: "d1", title: "Stripe payment gateway integration", done: false },
+    { id: "d2", title: "Brand color palette", done: false },
+  ];
+  const briefDoc = {
+    goal: "Launch online store",
+    scope_in: ["Stripe checkout", "Product catalog"],
+    budget: "$20,000",
+    timeline: "2026-08-01",
+    constraints: [],
+    outOfScope: [],
+    openQuestions: [],
+  };
+
+  const impact = analyzeRequirementImpact({
+    requirements,
+    changedId: "r_budget",
+    previousReq: requirements[0],
+    nextReq: { ...requirements[0], status: "unclear", detail: "Budget reduced to $10,000" },
+    explicitEdges: [{ from: "r_budget", to: "r_pay", reason: "Explicit: payment scope depends on budget" }],
+    deliverables,
+    briefDoc,
+  });
+
+  assert.equal(impact.hasImpact, true);
+  assert.equal(["high", "critical"].includes(impact.directImpacts[0].severity), true);
+  assert.equal(impact.affectedBriefSections.some((s) => s.section === "budget"), true);
+  assert.equal(impact.affectedBriefSections.some((s) => s.section === "scope_in"), true);
+  assert.equal(impact.affectedDeliverables.some((d) => d.id === "d1"), true);
+});
+
+test("Round 3 Version Intelligence: surfaces original/updated evidence, uncertainMatch, and downstreamImpacts", () => {
+  const v1 = {
+    version_number: 1,
+    requirements: [
+      {
+        id: "r_auth",
+        title: "Authentication SSO",
+        detail: "Google OAuth login",
+        category: "technical",
+        status: "confirmed",
+        evidence: [{ quote: "We need Google OAuth login.", verified: true }],
+      },
+      {
+        id: "r_dash",
+        title: "Admin dashboard",
+        detail: "Depends on r_auth authentication SSO",
+        category: "scope",
+        status: "confirmed",
+      },
+    ],
+  };
+  const v2 = {
+    version_number: 2,
+    requirements: [
+      {
+        id: "r_auth_v2",
+        title: "Authentication SSO",
+        detail: "SAML enterprise SSO instead of Google OAuth",
+        category: "technical",
+        status: "unclear",
+        evidence: [{ quote: "Actually use SAML enterprise SSO.", verified: true }],
+      },
+      v1.requirements[1],
+    ],
+  };
+
+  const cmp = compareBriefVersions(v1, v2, { approvedEdgeKeys: [] });
+  assert.equal(cmp.modified.length, 1);
+  assert.deepEqual(cmp.modified[0].originalEvidence, ["We need Google OAuth login."]);
+  assert.deepEqual(cmp.modified[0].updatedEvidence, ["Actually use SAML enterprise SSO."]);
+  assert.equal(typeof cmp.verifiedChangesCount, "number");
+  assert.equal(typeof cmp.uncertainMatchesCount, "number");
+});
+
+test("Round 3 Clarification Intelligence: distinguishes 5 outcomes, detects contradiction vs confirmed req, and links impact", () => {
+  const requirements = [
+    { id: "r_pages", title: "Page count", detail: "Strictly 3 pages", category: "scope", status: "confirmed", evidence: [{ quote: "Strictly 3 pages", verified: true }] },
+    { id: "r_scope", title: "Marketing pages", detail: "Depends on r_pages", category: "scope", status: "confirmed" },
+    { id: "r_date", title: "Launch date", detail: "TBD", category: "timeline", status: "unclear", evidence: [] },
+    { id: "r_budget", title: "Budget", detail: "Not specified", category: "budget", status: "missing", evidence: [] },
+  ];
+
+  // 1. insufficient_evidence
+  const ins = assessClarificationAnswer({
+    question: { id: "q_b", question: "Budget?", category: "budget", targetIds: ["r_budget"] },
+    answer: "ok",
+    requirements,
+  });
+  assert.equal(ins.reassessments[0].outcome, "insufficient_evidence");
+  assert.equal(ins.sufficient, false);
+
+  // 2. still_unclear
+  const unc = assessClarificationAnswer({
+    question: { id: "q_d", question: "Launch date?", category: "timeline", targetIds: ["r_date"] },
+    answer: "Maybe sometime next week or soon",
+    requirements,
+  });
+  assert.equal(unc.reassessments[0].outcome, "still_unclear");
+  assert.equal(unc.sufficient, false);
+
+  // 3. confirmed
+  const conf = assessClarificationAnswer({
+    question: { id: "q_d", question: "Launch date?", category: "timeline", targetIds: ["r_date"] },
+    answer: "Target launch date is 2026-09-01.",
+    requirements,
+  });
+  assert.equal(conf.reassessments[0].outcome, "confirmed");
+  assert.equal(conf.sufficient, true);
+
+  // 4. contradictory against existing confirmed requirement
+  const contra = assessClarificationAnswer({
+    question: { id: "q_p", question: "Confirm page count?", category: "scope", targetIds: ["r_pages"] },
+    answer: "Actually we now need 8 pages instead of 3 pages.",
+    requirements,
+  });
+  assert.equal(contra.reassessments[0].outcome, "contradictory");
+  assert.equal(contra.updatedRequirements.find((r) => r.id === "r_pages")?.status, "needs_review");
+});
+
+test("Round 3 Atomic DB Transactions: prevents duplicate versions/answers and preserves append-only audit trail on decision correction", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "briefready-r3-"));
+  const dbPath = path.join(tmpDir, "test.db");
+  const prevDbPath = process.env.BRIEFREADY_DB_PATH;
+  process.env.BRIEFREADY_DB_PATH = dbPath;
+  resetDbForTests();
+
+  try {
+    const user = await registerAccount({ email: "r3owner@example.com", password: "StrongPassword!123", fullName: "R3 Owner" });
+    const brief = await createUserBrief(user.id, {
+      project_type: "website",
+      client_message: "Need a 5-page website. Budget is $15,000. Launch on 2026-10-01.",
+      summary: "R3 test brief",
+      requirements: [
+        { id: "r1", title: "5-page website", detail: "5 pages", category: "scope", status: "confirmed" },
+        { id: "r2", title: "Budget", detail: "$15,000", category: "budget", status: "unclear" },
+      ],
+      questions: [{ id: "q1", question: "Confirm $15,000 budget?", category: "budget", targetIds: ["r2"] }],
+    });
+
+    // Save v2 atomically
+    const v2Payload = {
+      versionData: {
+        client_message: "Need a 6-page website with blog. Budget is $15,000. Launch on 2026-10-01.",
+        summary: "R3 test brief v2",
+        requirements: [
+          { id: "r1", title: "6-page website", detail: "6 pages with blog", category: "scope", status: "unclear" },
+          { id: "r2", title: "Budget", detail: "$15,000", category: "budget", status: "unclear" },
+        ],
+        risk: { score: 35, level: "medium", readiness: 50 },
+        diff_summary: { addedCount: 0, modifiedCount: 1, removedCount: 0, unchangedCount: 1, hasDrift: true },
+        source_mode: "deterministic",
+      },
+      briefPatch: {
+        client_message: "Need a 6-page website with blog. Budget is $15,000. Launch on 2026-10-01.",
+        summary: "R3 test brief v2",
+        status: "in_review",
+        requirements: [
+          { id: "r1", title: "6-page website", detail: "6 pages with blog", category: "scope", status: "unclear" },
+          { id: "r2", title: "Budget", detail: "$15,000", category: "budget", status: "unclear" },
+        ],
+        risk: { score: 35, level: "medium", readiness: 50 },
+      },
+      auditData: {
+        reason: "Saved v2",
+        new_value: { version_number: 2 },
+      },
+    };
+    const v2Res = await saveBriefVersionAtomic(user.id, brief.id, v2Payload);
+    assert.equal(v2Res.version.version_number, 2);
+    assert.equal(v2Res.duplicate, false);
+
+    // Duplicate identical version must be idempotently prevented (duplicate: true, no v3 created)
+    const dupVerRes = await saveBriefVersionAtomic(user.id, brief.id, v2Payload);
+    assert.equal(dupVerRes.duplicate, true);
+    assert.equal(dupVerRes.version.version_number, 2);
+
+    // Record clarification answer atomically
+    const ansPayload = {
+      resolutionData: {
+        question_id: "q1",
+        question_text: "Confirm $15,000 budget?",
+        client_answer: "Confirmed, approved budget is $15,000.",
+        affected_requirement_ids: ["r2"],
+        reassessment: [{ requirementId: "r2", title: "Budget", previousStatus: "unclear", newStatus: "confirmed", outcome: "confirmed", note: "Verified" }],
+      },
+      briefPatch: {
+        requirements: [
+          { id: "r1", title: "6-page website", detail: "6 pages with blog", category: "scope", status: "unclear" },
+          { id: "r2", title: "Budget", detail: "$15,000", category: "budget", status: "confirmed" },
+        ],
+        questions: brief.questions,
+        risk: { score: 25, level: "low", readiness: 50 },
+      },
+      auditData: {
+        reason: "Confirmed Budget.",
+        evidence_ref: { quote: "Confirmed, approved budget is $15,000." },
+      },
+    };
+    const ansRes = await recordClarificationAnswerAtomic(user.id, brief.id, ansPayload);
+    assert.equal(ansRes.resolution.question_id, "q1");
+    assert.equal(ansRes.duplicate, false);
+
+    // Duplicate identical answer for same question must be idempotently prevented
+    const dupAnsRes = await recordClarificationAnswerAtomic(user.id, brief.id, ansPayload);
+    assert.equal(dupAnsRes.duplicate, true);
+
+    // Correct decision atomically without deleting prior audit events
+    const beforeEvents = await listAuditEvents(user.id, brief.id);
+    const corrRes = await correctDecisionAtomic(user.id, brief.id, {
+      requirementId: "r2",
+      newStatus: "needs_review",
+      reason: "Client finance team requested re-approval.",
+    });
+    assert.equal(corrRes.brief.requirements.find((r) => r.id === "r2")?.status, "needs_review");
+    assert.equal(corrRes.event.event_type, "decision_corrected");
+
+    const afterEvents = await listAuditEvents(user.id, brief.id);
+    assert.equal(afterEvents.length, beforeEvents.length + 1);
+    assert.equal(afterEvents.some((e) => e.event_type === "clarification_answered"), true);
+    assert.equal(afterEvents.some((e) => e.event_type === "decision_corrected"), true);
+  } finally {
+    resetDbForTests();
+    if (prevDbPath === undefined) delete process.env.BRIEFREADY_DB_PATH;
+    else process.env.BRIEFREADY_DB_PATH = prevDbPath;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Round 3 Dependency Inheritance: preserves confident edges, drops broken edges, keeps ambiguous matches advisory, and enables v2 impact analysis", () => {
+  const baseline = [
+    { id: "r_scope", title: "5-page clothing website", detail: "Homepage, catalog, and contact form", category: "scope", status: "confirmed" },
+    { id: "r_budget", title: "Project budget", detail: "$15,000 fixed budget", category: "budget", status: "confirmed" },
+    { id: "r_removed", title: "Print lookbook PDF", detail: "Downloadable catalog PDF", category: "content", status: "confirmed" },
+    { id: "r_design", title: "Design layout", detail: "Depends on r_removed print lookbook", category: "design", status: "confirmed" },
+  ];
+  const baselineApproved = ["r_scope->r_budget", "r_removed->r_design"];
+
+  // Follow-up message keeps scope & budget (re-extracted as new_1, new_2), drops r_removed, and adds Stripe checkout
+  const built = buildFollowUpVersion({
+    baselineRequirements: baseline,
+    newMessage: "We need a 6-page clothing website with homepage, catalog, and contact form. Project budget is $18,000 fixed budget. Add Stripe checkout.",
+    approvedEdgeKeys: baselineApproved,
+  });
+
+  // 1. Confident edge r_scope->r_budget must be remapped to new IDs and stay approved
+  assert.equal(built.approvedEdgeKeys.length >= 1, true);
+  const [edgeFrom, edgeTo] = built.approvedEdgeKeys[0].split("->");
+  assert.equal(built.requirements.some((r) => r.id === edgeFrom), true);
+  assert.equal(built.requirements.some((r) => r.id === edgeTo), true);
+
+  // 2. Removed requirement edge (r_removed->r_design) must be dropped without leaving broken references
+  assert.equal(built.approvedEdgeKeys.includes("r_removed->r_design"), false);
+  assert.equal(built.dependencyInheritance.droppedBrokenEdges.some((e) => e.from === "r_removed"), true);
+
+  // 3. Baseline requirements remain immutable
+  assert.equal(baseline[0].id, "r_scope");
+  assert.equal(baselineApproved[0], "r_scope->r_budget");
+
+  // 4. Impact analysis works immediately on the new version using inherited approvedEdgeKeys
+  const scopeReq = built.requirements.find((r) => r.id === edgeFrom);
+  const impactOnV2 = analyzeRequirementImpact({
+    requirements: built.requirements,
+    changedId: edgeFrom,
+    previousReq: scopeReq,
+    nextReq: { ...scopeReq, status: "needs_review" },
+    approvedEdgeKeys: built.approvedEdgeKeys,
+  });
+  assert.equal(impactOnV2.hasImpact, true);
+  assert.equal(impactOnV2.allConfirmedImpacts.some((i) => i.id === edgeTo), true);
+
+  // 5. Ambiguously matched endpoint must NOT be auto-approved
+  const ambig = inheritDependenciesAcrossVersions({
+    baselineRequirements: [
+      { id: "a1", title: "Target audience enterprise CFOs", detail: "B2B SaaS finance buyers", category: "audience", status: "confirmed" },
+      { id: "a2", title: "Onboarding copy", detail: "Welcome email sequence", category: "content", status: "confirmed" },
+    ],
+    newRequirements: [
+      { id: "n1", title: "Enterprise finance buyers", detail: "CFOs and regional managers", category: "audience", status: "unclear" },
+      { id: "n2", title: "Onboarding copy", detail: "Welcome email sequence", category: "content", status: "confirmed" },
+    ],
+    baselineApprovedEdgeKeys: ["a1->a2"],
+  });
+  assert.equal(ambig.approvedEdgeKeys.includes("n1->n2"), false);
+  assert.equal(ambig.ambiguousEdges.length, 1);
+  assert.equal(ambig.ambiguousEdges[0].requiresHumanReview, true);
 });

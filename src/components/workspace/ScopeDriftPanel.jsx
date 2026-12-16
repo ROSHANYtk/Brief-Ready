@@ -5,18 +5,31 @@ import { detectScopeDrift } from "@/lib/dsa/scopeDrift";
 import { compareBriefVersions } from "@/lib/dsa/versionIntelligence";
 import { listBriefVersions, saveBriefVersion } from "@/lib/briefStore";
 
-export default function ScopeDriftPanel({ baselineRequirements = [], briefId = null, onBriefUpdated }) {
+export default function ScopeDriftPanel({
+  baselineRequirements = [],
+  briefId = null,
+  approvedEdgeKeys = [],
+  onBriefUpdated,
+}) {
   const [followUp, setFollowUp] = useState("");
   const [report, setReport] = useState(null);
   const [versions, setVersions] = useState([]);
   const [savingVersion, setSavingVersion] = useState(false);
+  const [baseVersionId, setBaseVersionId] = useState("");
+  const [targetVersionId, setTargetVersionId] = useState("");
 
   useEffect(() => {
     if (!briefId) return;
     let alive = true;
     listBriefVersions(briefId)
       .then((rows) => {
-        if (alive && Array.isArray(rows)) setVersions(rows);
+        if (alive && Array.isArray(rows)) {
+          setVersions(rows);
+          if (rows.length >= 2) {
+            setBaseVersionId((prev) => prev || rows[rows.length - 1].id);
+            setTargetVersionId((prev) => prev || rows[0].id);
+          }
+        }
       })
       .catch(() => {});
     return () => {
@@ -43,6 +56,10 @@ export default function ScopeDriftPanel({ baselineRequirements = [], briefId = n
       setReport(res.diff);
       const nextVersions = await listBriefVersions(briefId);
       setVersions(nextVersions);
+      if (nextVersions.length >= 2) {
+        setBaseVersionId(nextVersions[nextVersions.length - 1].id);
+        setTargetVersionId(nextVersions[0].id);
+      }
       onBriefUpdated?.(res.brief);
       toast.success(`Saved client request v${res.version.version_number} (v1 preserved)`);
     } catch (err) {
@@ -53,7 +70,8 @@ export default function ScopeDriftPanel({ baselineRequirements = [], briefId = n
   }
 
   function compareTwoVersions(baseVer, targetVer) {
-    setReport(compareBriefVersions(baseVer, targetVer));
+    if (!baseVer || !targetVer) return;
+    setReport(compareBriefVersions(baseVer, targetVer, { approvedEdgeKeys }));
   }
 
   return (
@@ -107,8 +125,51 @@ export default function ScopeDriftPanel({ baselineRequirements = [], briefId = n
 
       {versions.length > 0 && (
         <div className="mt-4 border-t border-white/[0.06] pt-3">
-          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
-            <History className="h-3 w-3 text-primary" /> Request versions ({versions.length})
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-white/40">
+              <History className="h-3 w-3 text-primary" /> Request versions ({versions.length})
+            </div>
+            {versions.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <select
+                  aria-label="Base version"
+                  value={baseVersionId}
+                  onChange={(e) => setBaseVersionId(e.target.value)}
+                  className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-[10px] text-foreground/85"
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      v{v.version_number}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-mono text-[10px] text-white/40">→</span>
+                <select
+                  aria-label="Target version"
+                  value={targetVersionId}
+                  onChange={(e) => setTargetVersionId(e.target.value)}
+                  className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-[10px] text-foreground/85"
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      v{v.version_number}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!baseVersionId || !targetVersionId || baseVersionId === targetVersionId}
+                  onClick={() => {
+                    const b = versions.find((v) => v.id === baseVersionId);
+                    const t = versions.find((v) => v.id === targetVersionId);
+                    compareTwoVersions(b, t);
+                  }}
+                  className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-primary hover:bg-primary/20 disabled:opacity-40"
+                >
+                  Compare versions
+                </button>
+              </div>
+            )}
           </div>
           <div className="mt-2 space-y-1.5">
             {versions.map((ver) => {
@@ -146,32 +207,63 @@ export default function ScopeDriftPanel({ baselineRequirements = [], briefId = n
             <span className="text-warn">~{report.summary.modifiedCount} Modified</span>
             <span className="text-danger">-{report.summary.removedCount} Removed</span>
             <span className="text-white/40">{report.summary.unchangedCount} Unchanged</span>
+            {report.verifiedChangesCount != null && (
+              <span className="text-primary">{report.verifiedChangesCount} Verified</span>
+            )}
+            {report.uncertainMatchesCount > 0 && (
+              <span className="text-warn">{report.uncertainMatchesCount} Uncertain</span>
+            )}
           </div>
 
           {report.modified.length > 0 && (
             <div className="space-y-2">
               {report.modified.map((item, idx) => (
                 <div key={idx} className="rounded-xl border border-warn/25 bg-warn/[0.05] p-3 text-[12px]">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-medium text-warn">
                       <RefreshCw className="h-3 w-3" /> Modified ({Math.round(item.similarity * 100)}% match)
+                      {item.uncertainMatch && (
+                        <span className="rounded-full border border-warn/40 bg-warn/15 px-1.5 py-0.5 font-mono text-[8.5px] uppercase">
+                          Uncertain match
+                        </span>
+                      )}
                     </span>
                     <span className="font-mono text-[9.5px] text-white/40">
                       Changed: {item.changedFields.join(", ")}
                     </span>
                   </div>
+                  {item.uncertainMatch && item.uncertainReason && (
+                    <p className="mt-1 text-[10.5px] text-warn/85">
+                      Why uncertain: {item.uncertainReason}
+                    </p>
+                  )}
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     <div className="rounded-lg bg-black/25 p-2">
                       <p className="font-mono text-[9px] uppercase text-white/35">Original</p>
                       <p className="mt-0.5 font-medium text-foreground/80">{item.before.title}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{item.before.detail}</p>
+                      {item.originalEvidence?.length > 0 && (
+                        <p className="mt-1 font-mono text-[10px] text-white/45">
+                          “{item.originalEvidence.join(" · ")}”
+                        </p>
+                      )}
                     </div>
                     <div className="rounded-lg bg-black/25 p-2">
                       <p className="font-mono text-[9px] uppercase text-primary">Updated request</p>
                       <p className="mt-0.5 font-medium text-foreground">{item.after.title}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{item.after.detail}</p>
+                      {item.updatedEvidence?.length > 0 && (
+                        <p className="mt-1 font-mono text-[10px] text-primary/75">
+                          “{item.updatedEvidence.join(" · ")}”
+                        </p>
+                      )}
                     </div>
                   </div>
+                  {item.downstreamImpacts?.length > 0 && (
+                    <p className="mt-2 text-[11px] text-warn/90">
+                      Downstream impact: {item.downstreamImpacts.map((d) => `${d.title} (${d.severity})`).join(", ")}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -199,6 +291,11 @@ export default function ScopeDriftPanel({ baselineRequirements = [], briefId = n
                   <div>
                     <p className="font-medium text-danger">Not mentioned in follow-up: {item.title}</p>
                     <p className="text-[11px] text-muted-foreground">{item.detail}</p>
+                    {item.downstreamImpacts?.length > 0 && (
+                      <p className="mt-1 text-[10.5px] text-warn/90">
+                        Downstream impact: {item.downstreamImpacts.map((d) => `${d.title} (${d.severity})`).join(", ")}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}

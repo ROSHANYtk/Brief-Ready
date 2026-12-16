@@ -72,6 +72,31 @@ export default function DependencyGraph({
         </div>
       )}
 
+      {(graph.integrity?.errors?.length > 0 || graph.integrity?.warnings?.length > 0) && (
+        <div
+          className={cn(
+            "mt-3 rounded-xl border p-3 text-[11.5px]",
+            graph.integrity.errors.length > 0
+              ? "border-danger/30 bg-danger/[0.06] text-danger"
+              : "border-warn/25 bg-warn/[0.04] text-warn",
+          )}
+        >
+          <p className="font-mono text-[9.5px] uppercase tracking-[0.14em]">
+            Graph integrity · {graph.integrity.errors.length} error
+            {graph.integrity.errors.length === 1 ? "" : "s"} · {graph.integrity.warnings.length} warning
+            {graph.integrity.warnings.length === 1 ? "" : "s"}
+          </p>
+          <ul className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
+            {[...graph.integrity.errors, ...graph.integrity.warnings].slice(0, 4).map((item, idx) => (
+              <li key={idx}>
+                <span className="font-mono text-[9.5px] uppercase text-foreground/75">[{item.code}]</span>{" "}
+                {item.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {graph.blockers.length > 0 && (
         <div className="mt-3 rounded-2xl border border-danger/25 bg-danger/[0.05] p-3">
           <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-danger">
@@ -193,8 +218,8 @@ export default function DependencyGraph({
                       </button>
                     )}
                   </div>
-                  {edge.approved && edge.reason && (
-                    <p className="text-[10px] text-white/35">{edge.reason}</p>
+                  {edge.reason && (
+                    <p className="text-[10px] text-white/45">{edge.reason}</p>
                   )}
                 </li>
               );

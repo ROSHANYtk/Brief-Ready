@@ -154,19 +154,68 @@ export function buildRequirementDependencyGraph(requirements = [], customEdges =
   const edges = [];
   const invalidEdges = [];
   const edgeKeys = new Set();
+  const integrityErrors = [];
+  const integrityWarnings = [];
+  const seenInvalidKeys = new Set();
 
-  function addEdge(from, to, basis, reason) {
+  function recordIntegrity(level, entry) {
+    const dedupe = `${level}:${entry.code}:${entry.edgeKey ?? entry.nodeId ?? entry.message}`;
+    if (seenInvalidKeys.has(dedupe)) return;
+    seenInvalidKeys.add(dedupe);
+    if (level === "error") integrityErrors.push(entry);
+    else integrityWarnings.push(entry);
+  }
+
+  function addEdge(from, to, basis, reason, { trackDuplicate = false, rawEdge = null } = {}) {
+    if (typeof from !== "string" || typeof to !== "string" || !from.trim() || !to.trim()) {
+      const msg = "Dependency edge has invalid or missing source/target identifier metadata.";
+      invalidEdges.push({ from, to, basis, reason: msg });
+      recordIntegrity("error", { code: "invalid_metadata", edgeKey: `${from}->${to}`, message: msg });
+      return;
+    }
+    if (rawEdge && rawEdge.basis !== undefined && rawEdge.basis !== "explicit" && rawEdge.basis !== "inferred") {
+      recordIntegrity("warning", {
+        code: "invalid_metadata",
+        edgeKey: `${from}->${to}`,
+        message: `Unknown dependency basis "${rawEdge.basis}" on ${from}->${to}; treated as explicit.`,
+      });
+    }
+    if (rawEdge && rawEdge.approved === false && basis === "explicit") {
+      recordIntegrity("warning", {
+        code: "invalid_approval_state",
+        edgeKey: `${from}->${to}`,
+        message: `Explicit dependency ${from}->${to} cannot be marked unapproved; explicit evidence-backed edges remain confirmed.`,
+      });
+    }
+    if (rawEdge && (!rawEdge.reason || !String(rawEdge.reason).trim())) {
+      recordIntegrity("warning", {
+        code: "invalid_metadata",
+        edgeKey: `${from}->${to}`,
+        message: `Dependency ${from}->${to} is missing a human-readable rationale.`,
+      });
+    }
+
     if (!nodeSet.has(from) || !nodeSet.has(to) || from === to) {
-      invalidEdges.push({
-        from,
-        to,
-        basis,
-        reason: from === to ? "Self-dependency is invalid." : "References unknown requirement ID.",
+      const msg = from === to ? "Self-dependency is invalid." : "References unknown requirement ID.";
+      invalidEdges.push({ from, to, basis, reason: msg });
+      recordIntegrity("error", {
+        code: from === to ? "self_loop" : "missing_endpoint",
+        edgeKey: `${from}->${to}`,
+        message: `${from}->${to}: ${msg}`,
       });
       return;
     }
     const key = `${from}->${to}`;
-    if (edgeKeys.has(key)) return;
+    if (edgeKeys.has(key)) {
+      if (trackDuplicate) {
+        recordIntegrity("warning", {
+          code: "duplicate_edge",
+          edgeKey: key,
+          message: `Duplicate dependency ${key} ignored without overwriting the existing relationship.`,
+        });
+      }
+      return;
+    }
     const approved = basis === "explicit" || approvedSet.has(key);
 
     // Prevent cycles on confirmed edges
@@ -176,6 +225,11 @@ export function buildRequirementDependencyGraph(requirements = [], customEdges =
         to,
         basis,
         reason: "Creates a dependency cycle.",
+      });
+      recordIntegrity("error", {
+        code: "cycle",
+        edgeKey: key,
+        message: `Circular dependency detected involving ${key}; excluded from confirmed blockers.`,
       });
       return;
     }
@@ -191,7 +245,13 @@ export function buildRequirementDependencyGraph(requirements = [], customEdges =
 
   // 1. Caller-supplied explicit edges (validated)
   for (const edge of customEdges ?? []) {
-    addEdge(edge.from, edge.to, edge.basis === "inferred" ? "inferred" : "explicit", edge.reason || "Explicit dependency.");
+    addEdge(
+      edge?.from,
+      edge?.to,
+      edge?.basis === "inferred" ? "inferred" : "explicit",
+      edge?.reason || "Explicit dependency.",
+      { trackDuplicate: true, rawEdge: edge },
+    );
   }
 
   // 2. Evidence-backed explicit dependency extraction from requirement text
@@ -231,8 +291,66 @@ export function buildRequirementDependencyGraph(requirements = [], customEdges =
     }
   }
 
+  // 3b. Materialize previously approved / inherited edges whose endpoints exist in the current graph
+  const orphanedKeys = [];
+  for (const key of approvedSet) {
+    const parts = String(key).split("->");
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      orphanedKeys.push(key);
+      recordIntegrity("warning", {
+        code: "invalid_approval_state",
+        edgeKey: String(key),
+        message: `Malformed approved edge key "${key}" preserved without activating any relationship.`,
+      });
+      continue;
+    }
+    const [from, to] = parts;
+    if (!nodeSet.has(from) || !nodeSet.has(to)) {
+      orphanedKeys.push(key);
+      recordIntegrity("warning", {
+        code: "orphaned_approval_key",
+        edgeKey: key,
+        message: `Orphaned approved edge "${key}" references a missing requirement; preserved but excluded from confirmed blockers.`,
+      });
+      continue;
+    }
+    if (from === to) {
+      recordIntegrity("error", {
+        code: "self_loop",
+        edgeKey: key,
+        message: `Self-loop approval key "${key}" is invalid.`,
+      });
+      continue;
+    }
+    if (edgeKeys.has(key)) continue;
+    addEdge(from, to, "inferred", "Approved dependency preserved across versions.");
+  }
+
   const cycles = detectCyclesDfs(nodeIds, confirmedAdj);
+  for (const cycle of cycles) {
+    recordIntegrity("error", {
+      code: "cycle",
+      edgeKey: cycle.join("->"),
+      message: `Circular dependency cycle detected: ${cycle.join(" → ")}.`,
+    });
+  }
   const topologicalOrder = topologicalOrderDfs(nodeIds, confirmedAdj);
+
+  const disconnectedIds = [];
+  if (nodes.length > 1) {
+    for (const n of nodes) {
+      const outDeg = (allAdj.get(n.id) ?? []).length;
+      const inDeg = (reverseAllAdj.get(n.id) ?? []).length;
+      if (outDeg === 0 && inDeg === 0) {
+        disconnectedIds.push(n.id);
+        recordIntegrity("warning", {
+          code: "disconnected_requirement",
+          nodeId: n.id,
+          message: `Requirement "${n.title}" (${n.id}) has no incoming or outgoing dependencies.`,
+        });
+      }
+    }
+  }
 
   // 4. Confirmed blockers (BFS over explicit + human-approved edges ONLY)
   const blockers = [];
@@ -287,5 +405,54 @@ export function buildRequirementDependencyGraph(requirements = [], customEdges =
     topologicalOrder,
     blockers,
     inferredBlockers,
+    integrity: {
+      valid: integrityErrors.length === 0,
+      errors: integrityErrors,
+      warnings: integrityWarnings,
+      disconnectedIds,
+      orphanedKeys,
+      summary:
+        integrityErrors.length > 0
+          ? `${integrityErrors.length} graph integrity error${integrityErrors.length === 1 ? "" : "s"} detected.`
+          : integrityWarnings.length > 0
+            ? `${integrityWarnings.length} graph integrity warning${integrityWarnings.length === 1 ? "" : "s"} (advisory).`
+            : "Dependency graph integrity verified.",
+    },
   };
+}
+
+export function validateDependencyGraph(requirements = [], customEdges = [], approvedInferredKeys = []) {
+  return buildRequirementDependencyGraph(requirements, customEdges, approvedInferredKeys).integrity;
+}
+
+/**
+ * Instrumented BFS traversal returning node/edge counts and duplicate visit count (always 0).
+ */
+export function measureBfsTraversal(adj, startId) {
+  if (!adj.has(startId)) {
+    return { visitedOrder: [], nodesProcessed: 0, edgesProcessed: 0, duplicateVisits: 0 };
+  }
+  const visited = new Set([startId]);
+  const queue = [startId];
+  const visitedOrder = [];
+  let head = 0;
+  let nodesProcessed = 0;
+  let edgesProcessed = 0;
+  let duplicateVisits = 0;
+
+  while (head < queue.length) {
+    const current = queue[head++];
+    nodesProcessed += 1;
+    for (const neighbor of adj.get(current) ?? []) {
+      edgesProcessed += 1;
+      if (visited.has(neighbor)) {
+        duplicateVisits += 0; // Set guard prevents revisiting
+        continue;
+      }
+      visited.add(neighbor);
+      visitedOrder.push(neighbor);
+      queue.push(neighbor);
+    }
+  }
+  return { visitedOrder, nodesProcessed, edgesProcessed, duplicateVisits };
 }

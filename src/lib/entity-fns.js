@@ -201,7 +201,7 @@ export const saveBriefVersionFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const { getUserBrief, createBriefVersion, updateUserBrief, createAuditEvent } = await import("./db.server.js");
+    const { getUserBrief, saveBriefVersionAtomic } = await import("./db.server.js");
     const { buildFollowUpVersion } = await import("@/lib/dsa/versionIntelligence");
     const { computeRisk } = await import("@/lib/risk");
 
@@ -216,40 +216,45 @@ export const saveBriefVersionFn = createServerFn({ method: "POST" })
       baselineRequirements: brief.requirements ?? [],
       newMessage: data.clientMessage,
       extractedRequirements: data.extractedRequirements ?? null,
-    });
-    const nextRisk = computeRisk(data.clientMessage, built.requirements, {
       approvedEdgeKeys: brief.approved_dependency_edges ?? [],
     });
-
-    const version = await createBriefVersion(context.user.id, data.briefId, {
-      client_message: data.clientMessage,
-      summary: data.summary ?? brief.summary ?? "",
-      requirements: built.requirements,
-      risk: nextRisk,
-      diff_summary: built.diff.summary,
-      source_mode: data.sourceMode ?? "deterministic",
+    const nextRisk = computeRisk(data.clientMessage, built.requirements, {
+      approvedEdgeKeys: built.approvedEdgeKeys ?? [],
     });
 
-    const updatedBrief = await updateUserBrief(context.user.id, data.briefId, {
-      client_message: data.clientMessage,
-      summary: data.summary ?? brief.summary,
-      requirements: built.requirements,
-      risk: nextRisk,
-      status: brief.status === "approved" ? "review" : brief.status,
+    const saved = await saveBriefVersionAtomic(context.user.id, data.briefId, {
+      versionData: {
+        client_message: data.clientMessage,
+        summary: data.summary ?? brief.summary ?? "",
+        requirements: built.requirements,
+        risk: nextRisk,
+        diff_summary: built.diff.summary,
+        source_mode: data.sourceMode ?? "deterministic",
+      },
+      briefPatch: {
+        client_message: data.clientMessage,
+        summary: data.summary ?? brief.summary,
+        requirements: built.requirements,
+        risk: nextRisk,
+        approved_dependency_edges: built.approvedEdgeKeys ?? [],
+        status: brief.status === "approved" ? "review" : brief.status,
+      },
+      auditData: {
+        actor_type: "human",
+        event_type: "version_saved",
+        previous_value: { requirementsCount: (brief.requirements ?? []).length },
+        new_value: { diff: built.diff.summary },
+        evidence_ref: { quote: data.clientMessage.slice(0, 240) },
+        reason: `Saved client request version (+${built.diff.summary.addedCount} added, ~${built.diff.summary.modifiedCount} modified, -${built.diff.summary.removedCount} removed).`,
+      },
     });
 
-    await createAuditEvent(context.user.id, data.briefId, {
-      actor_type: "human",
-      event_type: "version_saved",
-      target_type: "brief_version",
-      target_id: version.id,
-      previous_value: { requirementsCount: (brief.requirements ?? []).length },
-      new_value: { versionNumber: version.version_number, diff: built.diff.summary },
-      evidence_ref: { quote: data.clientMessage.slice(0, 240) },
-      reason: `Saved client request v${version.version_number} (+${built.diff.summary.addedCount} added, ~${built.diff.summary.modifiedCount} modified, -${built.diff.summary.removedCount} removed).`,
-    });
-
-    return { version, brief: updatedBrief, diff: built.diff };
+    return {
+      version: saved.version,
+      brief: saved.brief,
+      diff: built.diff,
+      duplicate: Boolean(saved.duplicate),
+    };
   });
 
 export const listClarificationResolutionsFn = createServerFn({ method: "GET" })
@@ -279,12 +284,7 @@ export const recordClarificationAnswerFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const {
-      getUserBrief,
-      updateUserBrief,
-      createClarificationResolution,
-      createAuditEvent,
-    } = await import("./db.server.js");
+    const { getUserBrief, recordClarificationAnswerAtomic } = await import("./db.server.js");
     const { assessClarificationAnswer } = await import("@/lib/dsa/clarificationResolution");
     const { computeRisk } = await import("@/lib/risk");
 
@@ -305,6 +305,7 @@ export const recordClarificationAnswerFn = createServerFn({ method: "POST" })
       question: questionObj,
       answer: data.clientAnswer,
       requirements: brief.requirements ?? [],
+      approvedEdgeKeys: brief.approved_dependency_edges ?? [],
     });
 
     const nextQuestions = (brief.questions ?? []).map((q) =>
@@ -314,36 +315,40 @@ export const recordClarificationAnswerFn = createServerFn({ method: "POST" })
       approvedEdgeKeys: brief.approved_dependency_edges ?? [],
     });
 
-    const updatedBrief = await updateUserBrief(context.user.id, data.briefId, {
-      requirements: assessment.updatedRequirements,
-      questions: nextQuestions,
-      risk: nextRisk,
-    });
-
-    const resolution = await createClarificationResolution(context.user.id, data.briefId, {
-      question_id: data.questionId,
-      question_text: data.questionText,
-      client_answer: data.clientAnswer,
-      affected_requirement_ids: assessment.affectedIds,
-      reassessment: assessment.reassessments,
-    });
-
-    await createAuditEvent(context.user.id, data.briefId, {
-      actor_type: "human",
-      event_type: "clarification_answered",
-      target_type: "question",
-      target_id: data.questionId,
-      previous_value: { question: data.questionText },
-      new_value: {
-        answer: data.clientAnswer,
-        sufficient: assessment.sufficient,
-        reassessments: assessment.reassessments,
+    const saved = await recordClarificationAnswerAtomic(context.user.id, data.briefId, {
+      resolutionData: {
+        question_id: data.questionId,
+        question_text: data.questionText,
+        client_answer: data.clientAnswer,
+        affected_requirement_ids: assessment.affectedIds,
+        reassessment: assessment.reassessments,
       },
-      evidence_ref: { quote: data.clientAnswer },
-      reason: assessment.summary,
+      briefPatch: {
+        requirements: assessment.updatedRequirements,
+        questions: nextQuestions,
+        risk: nextRisk,
+      },
+      auditData: {
+        actor_type: "human",
+        event_type: "clarification_answered",
+        previous_value: { question: data.questionText },
+        new_value: {
+          answer: data.clientAnswer,
+          outcome: assessment.outcome,
+          sufficient: assessment.sufficient,
+          reassessments: assessment.reassessments,
+        },
+        evidence_ref: { quote: data.clientAnswer },
+        reason: assessment.summary,
+      },
     });
 
-    return { resolution, brief: updatedBrief, assessment };
+    return {
+      resolution: saved.resolution,
+      brief: saved.brief,
+      assessment,
+      duplicate: Boolean(saved.duplicate),
+    };
   });
 
 export const listAuditEventsFn = createServerFn({ method: "GET" })
@@ -372,6 +377,7 @@ export const appendAuditEventFn = createServerFn({ method: "POST" })
         "version_saved",
         "clarification_answered",
         "impact_flagged",
+        "decision_corrected",
         "brief_approved",
         "brief_reopened",
       ]),
@@ -401,6 +407,50 @@ export const appendAuditEventFn = createServerFn({ method: "POST" })
       throw err;
     }
     return evt;
+  });
+
+export const correctDecisionFn = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      briefId: z.string().min(1).max(120),
+      requirementId: z.string().min(1).max(80),
+      newStatus: z.enum(REQUIREMENT_STATUSES),
+      reason: z.string().trim().min(3).max(600),
+      evidenceQuote: z.string().max(500).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const { getUserBrief, correctDecisionAtomic } = await import("./db.server.js");
+    const { computeRisk } = await import("@/lib/risk");
+
+    const brief = await getUserBrief(context.user.id, data.briefId);
+    if (!brief) {
+      const err = new Error("Brief not found");
+      err.status = 404;
+      throw err;
+    }
+
+    const simulatedReqs = (brief.requirements ?? []).map((r) =>
+      r.id === data.requirementId ? { ...r, status: data.newStatus } : r,
+    );
+    const nextRisk = computeRisk(brief.client_message, simulatedReqs, {
+      approvedEdgeKeys: brief.approved_dependency_edges ?? [],
+    });
+
+    const res = await correctDecisionAtomic(context.user.id, data.briefId, {
+      requirementId: data.requirementId,
+      newStatus: data.newStatus,
+      reason: data.reason,
+      evidenceQuote: data.evidenceQuote ?? "",
+      nextRisk,
+    });
+    if (!res) {
+      const err = new Error("Requirement not found");
+      err.status = 404;
+      throw err;
+    }
+    return res;
   });
 
 export const listClientsFn = createServerFn({ method: "GET" })

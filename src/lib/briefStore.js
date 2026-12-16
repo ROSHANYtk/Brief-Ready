@@ -1,5 +1,6 @@
 import {
   appendAuditEventFn,
+  correctDecisionFn,
   getBriefFn,
   listAuditEventsFn,
   listBriefsFn,
@@ -59,4 +60,8 @@ export async function listAuditEvents(briefId, limit = 200) {
 
 export async function appendAuditEvent(payload) {
   return appendAuditEventFn({ data: payload });
+}
+
+export async function correctDecision(payload) {
+  return correctDecisionFn({ data: payload });
 }

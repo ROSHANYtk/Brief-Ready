@@ -51,20 +51,6 @@ export default function SiteHeader() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user, logout } = useAuth();
 
-  const handleAnalyzeBrief = (e) => {
-    e.preventDefault();
-    // If on homepage, scroll to IntakeForm
-    if (pathname === "/") {
-      const intakeForm = document.querySelector("#intake-form");
-      if (intakeForm) {
-        intakeForm.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    } else {
-      // If on other page, navigate to home and scroll after navigation
-      window.location.href = "/#intake-form";
-    }
-  };
-
   return (
     <>
       {/* Inject keyframe styles once */}
@@ -133,16 +119,15 @@ export default function SiteHeader() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAnalyzeBrief}
+            <Link
+              to="/analyze"
               className="group hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-[13px] font-medium transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary sm:inline-flex"
             >
               Analyze a brief
               <span className="text-[11px] text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-primary">
                 →
               </span>
-            </button>
+            </Link>
 
             {user && (
               <button

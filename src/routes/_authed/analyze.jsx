@@ -1,9 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import SiteHeader from "@/components/SiteHeader";
-import RisingTileHero from "@/components/hero/RisingTileHero";
-import HowItWorks from "@/components/HowItWorks";
 import IntakeForm from "@/components/IntakeForm";
-import RecentBriefs from "@/components/RecentBriefs";
 
 export const Route = createFileRoute("/_authed/analyze")({
   head: () => ({
@@ -23,11 +20,8 @@ function AnalyzePage() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
-      <main>
-        <RisingTileHero />
-        <HowItWorks />
+      <main className="pt-6">
         <IntakeForm />
-        <RecentBriefs />
       </main>
       <footer className="border-t border-white/[0.07]">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-8 sm:flex-row sm:items-center sm:justify-between">

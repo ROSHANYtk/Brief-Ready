@@ -114,6 +114,12 @@ function BriefPage() {
         setResolutions((prev) => [res.resolution, ...prev]);
       }
       toast.success(res?.assessment?.summary || "Clarification answer recorded");
+      const impactCount = res?.assessment?.impactReports?.length ?? 0;
+      if (impactCount > 0) {
+        toast.info(
+          `Downstream impact detected on ${impactCount} requirement${impactCount === 1 ? "" : "s"}. Review Findings for affected dependencies.`
+        );
+      }
     } catch (err) {
       toast.error(err?.message || "Could not record clarification answer");
     }
@@ -181,12 +187,14 @@ function BriefPage() {
       <ScopeDriftPanel
         baselineRequirements={brief.requirements ?? []}
         briefId={brief.id}
+        approvedEdgeKeys={brief.approved_dependency_edges ?? []}
         onBriefUpdated={(updated) => {
           if (updated) {
             updateBrief({
               client_message: updated.client_message,
               requirements: updated.requirements,
               risk: updated.risk,
+              approved_dependency_edges: updated.approved_dependency_edges ?? [],
               status: updated.status,
             });
           }
