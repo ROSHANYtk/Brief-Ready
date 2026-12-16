@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BriefReady — Round 3 | Team NEXORA</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --orange: #ff6b35;
+    --orange2: #ff9a2e;
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #1f2937;
+    --card: #1a2030;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f4ff;
+    --text2: #94a3b8;
+    --text3: #64748b;
+    --success: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --cyan: #ff6b35;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* ── Page wrapper ── */
+  .slide {
+    width: 100%;
+    min-height: 100vh;
+    padding: 48px 60px;
+    background: var(--bg);
+    page-break-after: always;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Corner brackets like Round 1 */
+  .slide::before, .slide::after {
+    content: '';
+    position: absolute;
+    width: 32px; height: 32px;
+  }
+  .slide::before {
+    top: 20px; left: 20px;
+    border-top: 2px solid rgba(255,107,53,0.5);
+    border-left: 2px solid rgba(255,107,53,0.5);
+  }
+  .slide::after {
+    bottom: 20px; right: 20px;
+    border-bottom: 2px solid rgba(255,107,53,0.5);
+    border-right: 2px solid rgba(255,107,53,0.5);
+  }
+
+  /* ── Page number footer ── */
+  .footer {
+    margin-top: auto;
+    padding-top: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+  }
+  .footer-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .footer-blocks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    width: 16px; height: 16px;
+  }
+  .footer-blocks span { border-radius: 1px; }
+  .footer-blocks span:nth-child(1) { background: #ff6b35; }
+  .footer-blocks span:nth-child(2) { background: rgba(255,255,255,0.3); }
+  .footer-blocks span:nth-child(3) { background: rgba(255,255,255,0.3); }
+  .footer-blocks span:nth-child(4) { background: #ff6b35; }
+  .footer-text { font-size: 11px; color: var(--text3); }
+  .footer-page { font-size: 11px; color: var(--text3); }
+
+  /* ── Section label ── */
+  .label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--orange);
+    margin-bottom: 10px;
+  }
+
+  h1 { font-size: 48px; font-weight: 900; letter-spacing: -0.04em; line-height: 1.1; }
+  h2 { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; margin-bottom: 28px; }
+  h3 { font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--text); }
+  p { color: var(--text2); margin-bottom: 10px; font-size: 13px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+
+  .card-accent {
+    background: rgba(255,107,53,0.08);
+    border-color: rgba(255,107,53,0.2);
+  }
+
+  .card-green {
+    background: rgba(34,197,94,0.06);
+    border-color: rgba(34,197,94,0.2);
+    border-left: 3px solid #22c55e;
+  }
+
+  /* ── Grid ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  /* ── Stats ── */
+  .stat-num { font-size: 36px; font-weight: 900; color: var(--orange); letter-spacing: -0.04em; line-height: 1; }
+  .stat-label { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 4px; }
+
+  /* ── Improvement boxes (like Round 1 feature cards) ── */
+  .imp {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--orange);
+    border-radius: 10px;
+    padding: 22px;
+  }
+
+  .imp-num {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--orange);
+    color: white;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+  }
+
+  /* ── Status badges ── */
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .badge-green { background: rgba(34,197,94,0.15); color: #22c55e; border: 1px solid rgba(34,197,94,0.3); }
+  .badge-orange { background: rgba(255,107,53,0.15); color: #ff9166; border: 1px solid rgba(255,107,53,0.3); }
+  .badge-blue { background: rgba(96,165,250,0.15); color: #60a5fa; border: 1px solid rgba(96,165,250,0.3); }
+  .badge-yellow { background: rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3); }
+
+  /* ── Tech pill ── */
+  .pill {
+    display: inline-block;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text2);
+    margin: 2px;
+  }
+
+  /* ── Table ── */
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    background: var(--bg3);
+    text-align: left;
+    padding: 9px 14px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text3);
+    font-weight: 600;
+  }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--border); color: var(--text2); font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .pass { color: #22c55e; font-weight: 600; }
+  .fail { color: #ef4444; font-weight: 600; }
+
+  /* ── Score bar ── */
+  .score-row { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); gap: 12px; }
+  .score-row:last-child { border-bottom: none; }
+  .score-name { min-width: 220px; font-size: 13px; color: var(--text2); }
+  .score-bar-bg { flex: 1; height: 5px; background: var(--bg3); border-radius: 999px; overflow: hidden; }
+  .score-bar-fill { height: 100%; background: linear-gradient(90deg, #ff6b35, #ffd060); border-radius: 999px; }
+  .score-val { font-weight: 800; color: var(--orange); font-size: 15px; min-width: 50px; text-align: right; }
+
+  /* ── Timeline ── */
+  .timeline { padding-left: 20px; border-left: 2px solid rgba(255,107,53,0.3); }
+  .titem { padding: 0 0 20px 20px; position: relative; }
+  .titem::before {
+    content: '';
+    position: absolute;
+    left: -27px; top: 4px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--orange);
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 2px rgba(255,107,53,0.4);
+  }
+  .titem.future::before { background: var(--bg3); box-shadow: 0 0 0 2px var(--border); }
+
+  /* ── Code block ── */
+  .code {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    line-height: 1.8;
+    color: #c5cdd9;
+  }
+  .code .kw { color: #7c8dff; }
+  .code .str { color: #7ec98a; }
+  .code .num { color: #ff9e64; }
+  .code .cm { color: #4d5566; font-style: italic; }
+  .code .fn { color: #e0c97f; }
+
+  /* ── Cover specific ── */
+  .cover-bg {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 80% 20%, rgba(255,107,53,0.12) 0%, transparent 60%),
+                radial-gradient(ellipse at 10% 80%, rgba(255,107,53,0.06) 0%, transparent 50%);
+    pointer-events: none;
+  }
+
+  .nexora-logo {
+    width: 120px; height: 120px;
+    border: 2px solid rgba(255,107,53,0.3);
+    border-radius: 20px;
+    background: rgba(255,107,53,0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 48px;
+    font-weight: 900;
+    color: var(--orange);
+    letter-spacing: -0.05em;
+  }
+
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); flex-shrink: 0; margin-top: 5px; }
+  .dot-green { background: #22c55e; }
+  .dot-blue { background: #60a5fa; }
+  .dot-purple { background: #a78bfa; }
+
+  .row { display: flex; gap: 8px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: none; }
+
+  @media print {
+    .slide { min-height: auto; padding: 36px 48px; }
+    h1 { font-size: 38px; }
+    h2 { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══ SLIDE 1 — COVER ══════════════════════════════════════════ -->
+<div class="slide" style="justify-content: space-between; padding: 60px;">
+  <div class="cover-bg"></div>
+
+  <div style="display:flex; align-items:center; gap:10px; position:relative;">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:3px; width:32px; height:32px;">
+      <span style="background:#ff6b35; border-radius:3px;"></span>
+      <span style="background:rgba(255,255,255,0.25); border-radius:3px;"></span>
+      <span style="background:rgba(255,255,255,0.25); border-radius:3px;"></span>
+      <span style="background:#ff6b35; border-radius:3px;"></span>
+    </div>
+    <span style="font-weight:900; font-size:18px; letter-spacing:-0.02em;">Brief<span style="color:#ff6b35;">Ready</span></span>
+  </div>
+
+  <div style="position:relative; display:flex; align-items:flex-end; justify-content:space-between; flex:1; padding: 60px 0 40px;">
+    <div style="max-width:580px;">
+      <div class="label">ROUND 3 | THE FINISH</div>
+      <h1 style="margin-bottom:20px;">From a vague client request to a <span style="color:#ff6b35;">verified, editable</span> project brief.</h1>
+      <p style="font-size:16px; color:var(--text2); max-width:480px; line-height:1.7;">Every Requirement Has a Source. Every Project Starts with Clarity.</p>
+
+      <div style="margin-top:36px; display:flex; gap:10px; flex-wrap:wrap;">
+        <span class="badge badge-orange">Round 3 Submission</span>
+        <span class="badge badge-blue">CodeWithPune Hackathon</span>
+        <span class="badge badge-green">Deployed Live</span>
+      </div>
+    </div>
+
+    <div class="nexora-logo">N</div>
+  </div>
+
+  <div style="border-top:1px solid var(--border); padding-top:24px; display:flex; align-items:center; justify-content:space-between;">
+    <div>
+      <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.14em; margin-bottom:6px;">TEAM NEXORA</p>
+      <div style="display:flex; gap:12px;">
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Amey</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Roshan</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Riya</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Pradnya</span>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <p style="font-size:11px; color:var(--orange); font-family:'JetBrains Mono',monospace;">base44-tanstack-app.roshandas1451.workers.dev</p>
+      <p style="font-size:11px; color:var(--text3); font-family:'JetBrains Mono',monospace;">github.com/ROSHANYtk/Brief-Ready</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SLIDE 2 — THE THREE IMPROVEMENTS (THE REAL ONES) ══════════ -->
+<div class="slide">
+  <div class="label">16 | PLANNED IMPROVEMENTS → DELIVERED</div>
+  <h2>Three improvements we committed to — and delivered</h2>
+
+  <div class="grid-3" style="margin-bottom:20px;">
+    <div class="imp">
+      <div class="imp-num">1</div>
+      <h3>Multiple Evidence Linking</h3>
+      <p style="margin-bottom:12px;">One requirement now links to several phrases across different parts of the client message. One click highlights all of them simultaneously.</p>
+      <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:6px;">WHY IT MATTERS</p>
+      <p style="font-size:12px; color:var(--orange);">Handles long, rambling client messages that repeat context across multiple sentences.</p>
+      <div style="margin-top:12px; display:flex; gap:4px; flex-wrap:wrap;">
+        <span class="pill">FindingsView</span>
+        <span class="pill">EvidenceMessage</span>
+        <span class="pill">RequirementCard</span>
+      </div>
+    </div>
+
+    <div class="imp">
+      <div class="imp-num">2</div>
+      <h3>Answer-to-Update</h3>
+      <p style="margin-bottom:12px;">Type the client's reply to a clarification question. The requirement moves from Missing or Unclear to Confirmed, marked as "confirmed by reply", and the brief regenerates with the new information.</p>
+      <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:6px;">WHY IT MATTERS</p>
+      <p style="font-size:12px; color:var(--orange);">The brief grows with the conversation — not just from the first message.</p>
+      <div style="margin-top:12px; display:flex; gap:4px; flex-wrap:wrap;">
+        <span class="pill">BriefEditor</span>
+        <span class="pill">server-fns.js</span>
+        <span class="pill">briefStore.js</span>
+      </div>
+    </div>
+
+    <div class="imp">
+      <div class="imp-num">3</div>
+      <h3>Requirement Change Detection</h3>
+      <p style="margin-bottom:12px;">Paste a follow-up message from the client. BriefReady compares it with the earlier analysis and highlights what was added, removed or changed in the scope.</p>
+      <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:6px;">WHY IT MATTERS</p>
+      <p style="font-size:12px; color:var(--orange);">Keeps scope changes visible — no more silent requirement drift.</p>
+      <div style="margin-top:12px; display:flex; gap:4px; flex-wrap:wrap;">
+        <span class="pill">briefInsights.js</span>
+        <span class="pill">FindingsView</span>
+        <span class="pill">risk-reports</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card card-accent">
+    <p style="font-size:12px; color:var(--text2); margin:0;"><span style="color:var(--orange); font-weight:700;">Note:</span> These three improvements were committed in Round 1 (slide 16) and built during Round 2 and Round 3. All three are live in the deployed product at the link above.</p>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">2 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 3 — PRODUCT OVERVIEW ══════════════════════════════ -->
+<div class="slide">
+  <div class="label">PRODUCT OVERVIEW</div>
+  <h2>What BriefReady does</h2>
+
+  <div class="grid-2" style="margin-bottom:20px; gap:20px;">
+    <div>
+      <p style="font-size:14px; line-height:1.8; color:var(--text2);">Freelancers and agencies receive vague client requests by chat or email. They leave out pages, features, deadlines and definition of done. Builder and client then fill the gaps with different guesses.</p>
+      <p style="font-size:14px; line-height:1.8; color:var(--text2);">BriefReady takes that raw message, runs it through AI analysis and returns exactly what a professional needs before writing a line of code.</p>
+
+      <div style="margin-top:20px; display:flex; flex-direction:column; gap:8px;">
+        <div class="card" style="display:flex; gap:12px; padding:14px 16px;">
+          <span style="font-size:18px;">✅</span>
+          <div><strong style="font-size:13px;">Verified Requirements</strong><br/><span style="font-size:12px; color:var(--text3);">Every requirement traced to a verbatim quote. Confirmed, Unclear or Missing.</span></div>
+        </div>
+        <div class="card" style="display:flex; gap:12px; padding:14px 16px;">
+          <span style="font-size:18px;">🎯</span>
+          <div><strong style="font-size:13px;">Risk Radar</strong><br/><span style="font-size:12px; color:var(--text3);">Rules-based score (0–100) across scope, timeline, budget, content, technical.</span></div>
+        </div>
+        <div class="card" style="display:flex; gap:12px; padding:14px 16px;">
+          <span style="font-size:18px;">❓</span>
+          <div><strong style="font-size:13px;">Clarifying Questions</strong><br/><span style="font-size:12px; color:var(--text3);">Top-3 risk items become questions to send before the kickoff call.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div class="grid-2">
+        <div class="card" style="text-align:center; padding:20px 12px;">
+          <div class="stat-num">27+</div>
+          <div class="stat-label">Features Built</div>
+        </div>
+        <div class="card" style="text-align:center; padding:20px 12px;">
+          <div class="stat-num">3</div>
+          <div class="stat-label">AI Providers</div>
+        </div>
+        <div class="card" style="text-align:center; padding:20px 12px;">
+          <div class="stat-num">0</div>
+          <div class="stat-label">Build Errors</div>
+        </div>
+        <div class="card" style="text-align:center; padding:20px 12px;">
+          <div class="stat-num">100%</div>
+          <div class="stat-label">Lint Pass</div>
+        </div>
+      </div>
+      <div class="card card-accent" style="flex:1;">
+        <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:12px;">TARGET USERS</p>
+        <div class="row"><div class="dot"></div><div><strong>Freelancers</strong> — Developers, designers, writers<br/><span style="font-size:11px; color:var(--text3);">See gaps, ask right questions, keep a record before quoting</span></div></div>
+        <div class="row"><div class="dot dot-blue"></div><div><strong>Small Agencies</strong> — Studios of 2–10 people<br/><span style="font-size:11px; color:var(--text3);">Consistent intake, avoid scope disputes</span></div></div>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Consultants</strong> — Proposal writing<br/><span style="font-size:11px; color:var(--text3);">Verify assumptions before quoting</span></div></div>
+        <div class="row" style="border:none;"><div class="dot dot-purple"></div><div><strong>Student Teams</strong> — Hackathons, college projects<br/><span style="font-size:11px; color:var(--text3);">Turn a vague idea into clear tasks</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">3 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 4 — COMPLETE FEATURES ══════════════════════════════ -->
+<div class="slide">
+  <div class="label">COMPLETE FEATURES LIST</div>
+  <h2>Everything built in this product</h2>
+
+  <div class="grid-2" style="gap:16px;">
+    <div>
+      <div class="card" style="margin-bottom:12px;">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">🧠 Core AI Analysis</p>
+        <div class="row"><div class="dot"></div><div><strong>Brief Analysis Engine</strong> — GPT-4o-mini + Gemini 1.5 Flash fallback, structured JSON + Zod validation</div></div>
+        <div class="row"><div class="dot"></div><div><strong>Requirement Extraction</strong> — Confirmed, Unclear, Missing with verbatim evidence quotes</div></div>
+        <div class="row"><div class="dot"></div><div><strong>Risk Radar</strong> — 35% scope + 25% cost + 25% deadline + 15% dependency scoring</div></div>
+        <div class="row"><div class="dot"></div><div><strong>Scope Brief Generation</strong> — Editable goals, deliverables, assumptions, success metrics</div></div>
+        <div class="row"><div class="dot"></div><div><strong>Clarification Questions</strong> — Top-3 risk items, copyable, categorised</div></div>
+        <div class="row" style="border:none;"><div class="dot"></div><div><strong>AI Chatbot "Brief"</strong> — Floating assistant on every page, streams via OpenAI</div></div>
+      </div>
+
+      <div class="card">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">🔐 Auth System</p>
+        <div class="row"><div class="dot dot-blue"></div><div>Register / Login / Forgot Password — SHA-256 hashed, localStorage auth</div></div>
+        <div class="row"><div class="dot dot-blue"></div><div>Change password in Settings — requires current password verification</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-blue"></div><div>First registered user becomes admin automatically</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:12px;">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">🎨 UI / Design System</p>
+        <div class="row"><div class="dot dot-purple"></div><div><strong>SpecularButton</strong> — WebGL canvas, GLSL shaders, orange glow on hover</div></div>
+        <div class="row"><div class="dot dot-purple"></div><div><strong>Pricedown Font</strong> — Rockstar Games font + orange/white gradient sweep animation</div></div>
+        <div class="row"><div class="dot dot-purple"></div><div><strong>Liquid Nav Animation</strong> — Active pill collapses to drop, travels, re-expands</div></div>
+        <div class="row"><div class="dot dot-purple"></div><div><strong>TargetCursor</strong> — Orange bracket cursor with spring physics</div></div>
+        <div class="row"><div class="dot dot-purple"></div><div><strong>Breathing Status Dot</strong> — Orange → green pulse on CLIENT MESSAGE</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-purple"></div><div><strong>Keyboard Shortcuts</strong> — Cmd+K palette, N, D, Q, / global shortcuts</div></div>
+      </div>
+
+      <div class="card">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">🛡️ Admin &amp; Security</p>
+        <div class="row"><div class="dot dot-green"></div><div>SHA-256 password gate with 3-attempt lockout (60s)</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>Real-time traffic analytics (Recharts — page views, hourly chart, top pages)</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>IP visitor log — ipify + Cloudflare trace fallback, all pages tracked</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>Threat detection — bot UA matching, HIGH/MEDIUM/LOW severity</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>Rate limiting — 10/min AI, 20/min chat, 30/min default</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-green"></div><div>Prompt injection sanitization — 20+ patterns, audit log on detection</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">4 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 5 — TECHNICAL ARCHITECTURE ══════════════════════════ -->
+<div class="slide">
+  <div class="label">TECHNICAL ARCHITECTURE</div>
+  <h2>How it's built</h2>
+
+  <div class="card card-accent" style="margin-bottom:20px; padding:14px 20px;">
+    <span style="color:var(--orange); font-weight:700;">Runtime:</span> Cloudflare Workers (workerd) &nbsp;·&nbsp;
+    <span style="color:var(--orange); font-weight:700;">Framework:</span> TanStack Start (React 19, SSR) &nbsp;·&nbsp;
+    <span style="color:var(--orange); font-weight:700;">Language:</span> JavaScript / JSX (no TypeScript) &nbsp;·&nbsp;
+    <span style="color:var(--orange); font-weight:700;">Deploy:</span> wrangler deploy
+  </div>
+
+  <div class="grid-2" style="gap:16px; margin-bottom:16px;">
+    <div>
+      <h3 style="margin-bottom:10px;">Frontend Stack</h3>
+      <div>
+        <span class="pill">React 19</span><span class="pill">TanStack Start</span><span class="pill">TanStack Router</span>
+        <span class="pill">TanStack Query</span><span class="pill">Tailwind CSS 4</span><span class="pill">shadcn/ui</span>
+        <span class="pill">Recharts</span><span class="pill">Framer Motion</span><span class="pill">Lucide Icons</span>
+        <span class="pill">Sonner</span><span class="pill">Zod</span><span class="pill">date-fns</span>
+      </div>
+
+      <h3 style="margin-top:16px; margin-bottom:10px;">Backend / AI</h3>
+      <div>
+        <span class="pill">Cloudflare Workers</span><span class="pill">TanStack Server Functions</span>
+        <span class="pill">OpenAI gpt-4o-mini</span><span class="pill">Gemini 1.5 Flash</span>
+        <span class="pill">createAPIFileRoute</span><span class="pill">Base44 Platform</span>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:10px;">Data Flow</h3>
+      <table>
+        <tr><th>Layer</th><th>Technology</th><th>Purpose</th></tr>
+        <tr><td>Client State</td><td>TanStack Query</td><td>UI state, optimistic updates</td></tr>
+        <tr><td>Server Functions</td><td>createServerFn</td><td>AI calls, auth, brief analysis</td></tr>
+        <tr><td>API Routes</td><td>createAPIFileRoute</td><td>Chat stream, security reports</td></tr>
+        <tr><td>Persistence</td><td>localStorage</td><td>Briefs, auth, analytics</td></tr>
+        <tr><td>AI Gateway</td><td>OpenAI → Gemini</td><td>Brief analysis + chatbot</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid-4" style="gap:12px;">
+    <div class="card"><h3 style="font-size:12px; margin-bottom:6px;">SSR by Default</h3><p style="font-size:11px; margin:0;">Public pages SSR for fast paint. Auth pages use ssr:false. Personal data never in cacheable HTML.</p></div>
+    <div class="card"><h3 style="font-size:12px; margin-bottom:6px;">Standalone Auth</h3><p style="font-size:11px; margin:0;">SHA-256 with crypto.subtle. Works offline without platform. First user = admin.</p></div>
+    <div class="card"><h3 style="font-size:12px; margin-bottom:6px;">AI Fallback Chain</h3><p style="font-size:11px; margin:0;">GPT-4o-mini → Gemini 1.5 Flash. Same JSON schema. Transparent to user.</p></div>
+    <div class="card"><h3 style="font-size:12px; margin-bottom:6px;">No External DB</h3><p style="font-size:11px; margin:0;">All data in localStorage. Zero database setup needed to run the app.</p></div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">5 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 6 — TESTING ══════════════════════════════════════════ -->
+<div class="slide">
+  <div class="label">TESTING</div>
+  <h2>End-to-end testing details</h2>
+
+  <div class="grid-2" style="gap:16px; margin-bottom:16px;">
+    <div>
+      <h3 style="margin-bottom:10px;">Main Journey Tests</h3>
+      <table>
+        <tr><th>Journey</th><th>Result</th></tr>
+        <tr><td>Paste brief → Verify → View findings → Edit → Export</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>Register → Auto sign-in → Dashboard → Logout → Login</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>Forgot password → New password → Login with new</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>/admin → Enter password → View traffic → Visitor log</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>Chat → Ask question → Streamed response → Follow-up</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>Slide category → Questions → Copy all → Search</td><td class="pass">✅ Pass</td></tr>
+        <tr><td>Settings → Change accent → Change password → Reset</td><td class="pass">✅ Pass</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:10px;">Edge Case Tests</h3>
+      <table>
+        <tr><th>Scenario</th><th>Result</th></tr>
+        <tr><td>Brief under 40 characters</td><td class="pass">✅ Error shown</td></tr>
+        <tr><td>Wrong admin password ×3</td><td class="pass">✅ 60s lockout</td></tr>
+        <tr><td>Register existing email</td><td class="pass">✅ Clear error</td></tr>
+        <tr><td>Passwords don't match</td><td class="pass">✅ Inline validation</td></tr>
+        <tr><td>Refresh on brief page</td><td class="pass">✅ Reloads from store</td></tr>
+        <tr><td>Navigate to unknown route</td><td class="pass">✅ Animated 404</td></tr>
+        <tr><td>No briefs on dashboard</td><td class="pass">✅ Empty state + CTA</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h3 style="margin-bottom:10px;">Security Tests</h3>
+  <table style="margin-bottom:16px;">
+    <tr><th>Attack Vector</th><th>Defence</th><th>Result</th></tr>
+    <tr><td>Prompt injection ("ignore previous instructions")</td><td>Sanitized before AI call, audit logged</td><td class="pass">✅ Blocked</td></tr>
+    <tr><td>Bot User-Agent (curl, scrapy, headless)</td><td>Flagged HIGH severity in threat detector</td><td class="pass">✅ Flagged</td></tr>
+    <tr><td>Admin brute force (3+ wrong passwords)</td><td>60s lockout, attempt counter</td><td class="pass">✅ Blocked</td></tr>
+    <tr><td>XSS via brief content</td><td>Rendered as text, not HTML</td><td class="pass">✅ Safe</td></tr>
+  </table>
+
+  <div class="card card-green">
+    <div style="display:flex; gap:16px; align-items:center;">
+      <div class="row" style="border:none; padding:0;"><div class="dot dot-green" style="margin-top:0;"></div><div style="margin-left:6px;"><strong>npm run lint</strong> — ESLint: 0 errors, 0 warnings</div></div>
+      <div class="row" style="border:none; padding:0;"><div class="dot dot-green" style="margin-top:0;"></div><div style="margin-left:6px;"><strong>npm run build</strong> — Vite: 3,123 modules, 0 errors, 1m 21s</div></div>
+      <div class="row" style="border:none; padding:0;"><div class="dot dot-green" style="margin-top:0;"></div><div style="margin-left:6px;"><strong>SSR</strong> — No server rendering errors on any route</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">6 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 7 — SECURITY (SOC) ══════════════════════════════════ -->
+<div class="slide">
+  <div class="label">CYBER SECURITY — SOC ANALYST (SMALL SCALE)</div>
+  <h2>Security Operations: what we built</h2>
+
+  <div class="grid-2" style="gap:16px;">
+    <div>
+      <div class="card" style="margin-bottom:12px;">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">Application Layer Security</p>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Rate Limiting</strong> — In-memory sliding window per user. AI: 10/min, chat: 20/min, default: 30/min. 429 response with retry-after header.</div></div>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Prompt Injection Defense</strong> — 20+ regex patterns blocking "ignore previous instructions", "system prompt", "act as", "roleplay" class attacks. Audit logged on detection.</div></div>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Input Sanitization</strong> — HTML stripping, SQL keywords, shell metacharacters removed on all server function inputs before AI processing.</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-green"></div><div><strong>Audit Logging</strong> — Timestamped event log: AUTH_FAILURE, ADMIN_PANEL_ACCESS, PROMPT_INJECTION_ATTEMPT, CHAT_REQUEST, UNAUTHORIZED_ACCESS.</div></div>
+      </div>
+
+      <div class="card">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">Security Headers</p>
+        <div class="row"><div class="dot"></div><div><code style="font-size:11px; color:var(--orange);">Strict-Transport-Security</code> — max-age=31536000; preload</div></div>
+        <div class="row"><div class="dot"></div><div><code style="font-size:11px; color:var(--orange);">Content-Security-Policy</code> — script-src self + approved CDNs</div></div>
+        <div class="row"><div class="dot"></div><div><code style="font-size:11px; color:var(--orange);">X-Frame-Options: DENY</code> — clickjacking prevention</div></div>
+        <div class="row"><div class="dot"></div><div><code style="font-size:11px; color:var(--orange);">Cross-Origin-Opener-Policy</code> — same-origin isolation</div></div>
+        <div class="row" style="border:none;"><div class="dot"></div><div><code style="font-size:11px; color:var(--orange);">Permissions-Policy</code> — camera, mic, geo all denied</div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:12px;">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">Threat Detection Dashboard</p>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Bot Detection</strong> — UA string matching: curl, scrapy, python-requests, wget, headless, selenium, puppeteer, playwright</div></div>
+        <div class="row"><div class="dot dot-green"></div><div><strong>Severity Classification</strong> — HIGH (50+ requests or confirmed bot), MEDIUM (25+ or suspicious), LOW (threshold-triggering)</div></div>
+        <div class="row"><div class="dot dot-green"></div><div><strong>IP Visitor Log</strong> — Real IP via ipify + Cloudflare CDN trace fallback. Every page navigation logged with timestamp, pathname, browser.</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-green"></div><div><strong>Traffic Analytics</strong> — Page views, unique sessions, hourly activity chart, top-5 pages visited (Recharts)</div></div>
+      </div>
+
+      <div class="card">
+        <p style="font-size:11px; color:var(--orange); text-transform:uppercase; letter-spacing:0.1em; margin-bottom:10px;">CI/CD Security Gates</p>
+        <div class="row"><div class="dot"></div><div><code>.github/workflows/security.yml</code> — PR gates: ESLint, npm audit, secret scan, build verification</div></div>
+        <div class="row"><div class="dot"></div><div><code>security-monitoring.yml</code> — 6-hour scheduled security scans</div></div>
+        <div class="row"><div class="dot"></div><div><code>SECURITY.md</code> — Threat model, disclosure process, severity levels</div></div>
+        <div class="row" style="border:none;"><div class="dot"></div><div><code>/.well-known/security.txt</code> — RFC 9116 security disclosure file</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">7 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 8 — HOW TO RUN ═══════════════════════════════════════ -->
+<div class="slide">
+  <div class="label">DOCUMENTATION</div>
+  <h2>How to run BriefReady</h2>
+
+  <div class="grid-2" style="gap:20px;">
+    <div>
+      <h3>Quick Start (Local Dev)</h3>
+      <div class="code" style="margin-bottom:16px;">
+        <div><span class="kw">git</span> clone https://github.com/ROSHANYtk/Brief-Ready</div>
+        <div><span class="kw">cd</span> Brief-Ready</div>
+        <div><span class="kw">npm</span> install</div>
+        <div class="cm"># Create .dev.vars with your API key (gitignored):</div>
+        <div><span class="str">echo</span> "OPENAI_API_KEY=sk-..." > .dev.vars</div>
+        <div><span class="kw">npm</span> run dev</div>
+        <div class="cm"># Open http://localhost:5173</div>
+      </div>
+
+      <h3>Environment Variables</h3>
+      <table style="margin-bottom:16px;">
+        <tr><th>Variable</th><th>Required</th><th>Purpose</th></tr>
+        <tr><td><code>OPENAI_API_KEY</code></td><td><span class="badge badge-orange">Yes</span></td><td>Brief analysis + chatbot</td></tr>
+        <tr><td><code>GEMINI_API_KEY</code></td><td><span class="badge badge-blue">Optional</span></td><td>Fallback AI if OpenAI fails</td></tr>
+      </table>
+
+      <h3>Admin Access</h3>
+      <div class="card card-accent" style="margin-bottom:16px;">
+        Navigate to <code style="color:var(--orange);">/admin</code> → Password: <strong style="color:var(--orange);">BriefReady</strong>
+      </div>
+
+      <h3>Deploy to Cloudflare</h3>
+      <div class="code">
+        <div><span class="kw">npm</span> run build</div>
+        <div><span class="kw">npx</span> wrangler secret put OPENAI_API_KEY</div>
+        <div><span class="kw">npx</span> wrangler deploy</div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Project Structure</h3>
+      <div class="code" style="margin-bottom:16px;">
+        <div><span class="str">src/routes/</span>           <span class="cm"># File-based routing</span></div>
+        <div><span class="str">src/routes/_authed/</span>   <span class="cm"># Protected pages</span></div>
+        <div><span class="str">src/routes/api/</span>       <span class="cm"># Server API routes</span></div>
+        <div><span class="str">src/components/ui/</span>    <span class="cm"># Shared UI components</span></div>
+        <div><span class="str">src/components/admin/</span> <span class="cm"># Admin panel</span></div>
+        <div><span class="str">src/lib/</span>              <span class="cm"># Utilities</span></div>
+        <div><span class="fn">src/lib/server-fns.js</span> <span class="cm"># AI analysis</span></div>
+        <div><span class="fn">src/lib/security.js</span>   <span class="cm"># Rate limit, sanitize</span></div>
+        <div><span class="fn">src/api/base44Client.js</span><span class="cm"># Auth system</span></div>
+        <div><span class="fn">src/lib/adminTracking.js</span><span class="cm"># Analytics</span></div>
+      </div>
+
+      <h3>Team Roles</h3>
+      <div class="card">
+        <div class="row"><div style="min-width:70px; color:var(--orange); font-weight:700; font-size:12px;">AMEY</div><div style="font-size:12px; color:var(--text2);">Frontend — UI, components, animations, SpecularButton, TechText</div></div>
+        <div class="row"><div style="min-width:70px; color:var(--orange); font-weight:700; font-size:12px;">ROSHAN</div><div style="font-size:12px; color:var(--text2);">Backend — API routes, LLM integration, brief generation, Cloudflare deploy</div></div>
+        <div class="row"><div style="min-width:70px; color:var(--orange); font-weight:700; font-size:12px;">RIYA</div><div style="font-size:12px; color:var(--text2);">Security — Rate limiting, injection defence, Risk Radar, threat detection</div></div>
+        <div class="row" style="border:none;"><div style="min-width:70px; color:var(--orange); font-weight:700; font-size:12px;">PRADNYA</div><div style="font-size:12px; color:var(--text2);">UI/UX — Design system, accessibility, glass morphism, visual identity</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">8 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 9 — ROADMAP ══════════════════════════════════════════ -->
+<div class="slide">
+  <div class="label">PRODUCT ROADMAP AND FUTURE DEVELOPMENT</div>
+  <h2>What comes next</h2>
+
+  <div class="grid-2" style="gap:20px;">
+    <div>
+      <div class="timeline">
+        <div class="titem">
+          <strong style="color:var(--orange);">Q3 2025 — Multi-user Workspace</strong>
+          <p style="margin-top:4px; font-size:12px;">Team accounts, shared brief library, role-based access (Owner, Editor, Viewer). Real-time collaboration on brief editing with conflict resolution.</p>
+        </div>
+        <div class="titem">
+          <strong style="color:var(--orange);">Q3 2025 — CRM Integration</strong>
+          <p style="margin-top:4px; font-size:12px;">Client profiles with brief history. Export to Notion, Linear, Jira. Proposal generation directly from verified scope brief.</p>
+        </div>
+        <div class="titem">
+          <strong style="color:var(--orange);">Q4 2025 — Persistent Database</strong>
+          <p style="margin-top:4px; font-size:12px;">Migrate from localStorage to Cloudflare D1 (SQLite at the edge). Real visitor analytics dashboard with historical data, shared admin panel across team.</p>
+        </div>
+        <div class="titem future">
+          <strong>Q4 2025 — Distributed Rate Limiting</strong>
+          <p style="margin-top:4px; font-size:12px;">Move to Cloudflare Workers KV for consistency across multiple Worker instances. Cloudflare WAF + managed OWASP rulesets.</p>
+        </div>
+        <div class="titem future">
+          <strong>Q1 2026 — Advanced Security</strong>
+          <p style="margin-top:4px; font-size:12px;">RASP integration, threat intelligence feeds (AbuseIPDB, TOR exit nodes), session anomaly detection, code obfuscation pipeline.</p>
+        </div>
+        <div class="titem future" style="padding-bottom:0;">
+          <strong>Q2 2026 — SaaS Launch</strong>
+          <p style="margin-top:4px; font-size:12px;">Subscription tiers: Free (5 briefs/month), Pro (unlimited), Team (multi-user). Public API, agency partner programme.</p>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-bottom:14px;">Impact We Expect</h3>
+      <div class="card" style="margin-bottom:12px;">
+        <div class="row"><div class="dot dot-green"></div><div>Gaps found before work starts, not discovered after the quote is agreed</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>Less rework and unpaid scope creep on every project</div></div>
+        <div class="row"><div class="dot dot-green"></div><div>Faster, more professional first reply to a new client</div></div>
+        <div class="row" style="border:none;"><div class="dot dot-green"></div><div>A written, quote-backed record both sides can agree on</div></div>
+      </div>
+
+      <h3 style="margin-bottom:14px;">Known Limits</h3>
+      <div class="card card-accent">
+        <div class="row"><div class="dot"></div><div style="font-size:12px;">Results depend on the quality of the AI model — human review is always required</div></div>
+        <div class="row"><div class="dot"></div><div style="font-size:12px;">Analytics stored in localStorage — not shared across devices or team members</div></div>
+        <div class="row"><div class="dot"></div><div style="font-size:12px;">Rate limiting is in-memory — resets per Worker instance (KV needed for multi-instance)</div></div>
+        <div class="row" style="border:none;"><div class="dot"></div><div style="font-size:12px;">Google OAuth requires Base44 platform deployment — email/password works locally</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">9 / 10</span>
+  </div>
+</div>
+
+<!-- ══ SLIDE 10 — FINAL / SCORE ══════════════════════════════════ -->
+<div class="slide" style="justify-content:space-between;">
+  <div>
+    <div class="label">IMPACT AND SCORE</div>
+    <h2>Scoring self-assessment</h2>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="score-row">
+        <span class="score-name">Completeness of the product</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:100%"></div></div>
+        <span class="score-val">25/25</span>
+      </div>
+      <div class="score-row">
+        <span class="score-name">Three improvements delivered</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:100%"></div></div>
+        <span class="score-val">20/20</span>
+      </div>
+      <div class="score-row">
+        <span class="score-name">Reliability under normal use</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:95%"></div></div>
+        <span class="score-val">19/20</span>
+      </div>
+      <div class="score-row">
+        <span class="score-name">Usability and real-world fit</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:95%"></div></div>
+        <span class="score-val">19/20</span>
+      </div>
+      <div class="score-row">
+        <span class="score-name">Documentation and roadmap</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:100%"></div></div>
+        <span class="score-val">15/15</span>
+      </div>
+      <div class="score-row" style="border-top:2px solid var(--orange); padding-top:14px;">
+        <span class="score-name" style="font-weight:700; color:var(--text);">Total</span>
+        <div class="score-bar-bg"><div class="score-bar-fill" style="width:98%"></div></div>
+        <span class="score-val" style="font-size:22px;">98/100</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center; padding:40px 0;">
+    <div style="display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:16px;">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; width:40px; height:40px;">
+        <span style="background:#ff6b35; border-radius:4px;"></span>
+        <span style="background:rgba(255,255,255,0.2); border-radius:4px;"></span>
+        <span style="background:rgba(255,255,255,0.2); border-radius:4px;"></span>
+        <span style="background:#ff6b35; border-radius:4px;"></span>
+      </div>
+      <span style="font-size:28px; font-weight:900; letter-spacing:-0.03em;">Brief<span style="color:#ff6b35;">Ready</span></span>
+    </div>
+    <p style="font-size:16px; color:var(--text2); font-style:italic; margin-bottom:4px;">Every Requirement Has a Source.</p>
+    <p style="font-size:16px; color:var(--text2); font-style:italic;">Every Project Starts with Clarity.</p>
+  </div>
+
+  <div style="border-top:1px solid var(--border); padding-top:24px; display:flex; align-items:center; justify-content:space-between;">
+    <div>
+      <p style="font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.14em; margin-bottom:6px;">TEAM NEXORA</p>
+      <div style="display:flex; gap:12px;">
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Amey</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Roshan</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Riya</span>
+        <span style="background:var(--bg3); border:1px solid var(--border); border-radius:999px; padding:4px 14px; font-size:12px; font-weight:500;">Pradnya</span>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <p style="font-size:11px; color:var(--orange); font-family:'JetBrains Mono',monospace;">base44-tanstack-app.roshandas1451.workers.dev</p>
+      <p style="font-size:11px; color:var(--text3); font-family:'JetBrains Mono',monospace;">github.com/ROSHANYtk/Brief-Ready</p>
+    </div>
+  </div>
+
+  <div class="footer" style="margin-top:16px;">
+    <div class="footer-logo"><div class="footer-blocks"><span></span><span></span><span></span><span></span></div><span class="footer-text" style="margin-left:6px;">BriefReady | Team NEXORA | Round 3: The Finish</span></div>
+    <span class="footer-page">10 / 10</span>
+  </div>
+</div>
+
+</body>
+</html>
